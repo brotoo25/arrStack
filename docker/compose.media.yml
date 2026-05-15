@@ -1,0 +1,138 @@
+name: arrstack
+
+x-linuxserver-env: &linuxserver-env
+  PUID: ${ARRSTACK_UID:-1000}
+  PGID: ${ARRSTACK_GID:-1000}
+  TZ: ${TZ:-UTC}
+
+services:
+  gluetun:
+    image: qmcgaw/gluetun:latest
+    container_name: arrstack-gluetun
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      VPN_SERVICE_PROVIDER: ${VPN_SERVICE_PROVIDER:-custom}
+      VPN_TYPE: ${VPN_TYPE:-wireguard}
+      WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY:-replace_me}
+      WIREGUARD_ADDRESSES: ${WIREGUARD_ADDRESSES:-replace_me}
+      WIREGUARD_ENDPOINT_IP: ${WIREGUARD_ENDPOINT_IP:-replace_me}
+      WIREGUARD_ENDPOINT_PORT: ${WIREGUARD_ENDPOINT_PORT:-51820}
+      WIREGUARD_PUBLIC_KEY: ${WIREGUARD_PUBLIC_KEY:-replace_me}
+      WIREGUARD_PRESHARED_KEY: ${WIREGUARD_PRESHARED_KEY:-}
+      SERVER_COUNTRIES: ${SERVER_COUNTRIES:-}
+      HTTP_CONTROL_SERVER_ADDRESS: ":8000"
+    ports:
+      - "${GLUETUN_CONTROL_PORT:-8000}:8000"
+      - "${QBITTORRENT_PORT:-8080}:8080"
+    volumes:
+      - "${CONFIG_ROOT}/gluetun:/gluetun"
+    restart: unless-stopped
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: arrstack-qbittorrent
+    network_mode: service:gluetun
+    depends_on:
+      - gluetun
+    environment:
+      <<: *linuxserver-env
+      WEBUI_PORT: 8080
+      TORRENTING_PORT: 6881
+    volumes:
+      - "${CONFIG_ROOT}/qbittorrent:/config"
+      - "${DOWNLOADS_ROOT}:/downloads"
+    restart: unless-stopped
+
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: arrstack-prowlarr
+    depends_on:
+      - flaresolverr
+    environment:
+      <<: *linuxserver-env
+    ports:
+      - "${PROWLARR_PORT:-9696}:9696"
+    volumes:
+      - "${CONFIG_ROOT}/prowlarr:/config"
+    restart: unless-stopped
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: arrstack-flaresolverr
+    environment:
+      LOG_LEVEL: ${FLARESOLVERR_LOG_LEVEL:-info}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${FLARESOLVERR_PORT:-8191}:8191"
+    restart: unless-stopped
+
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:latest
+    container_name: arrstack-sonarr
+    environment:
+      <<: *linuxserver-env
+    ports:
+      - "${SONARR_PORT:-8989}:8989"
+    volumes:
+      - "${CONFIG_ROOT}/sonarr:/config"
+      - "${MEDIA_ROOT}/TV:/tv"
+      - "${DOWNLOADS_ROOT}:/downloads"
+    restart: unless-stopped
+
+  radarr:
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: arrstack-radarr
+    environment:
+      <<: *linuxserver-env
+    ports:
+      - "${RADARR_PORT:-7878}:7878"
+    volumes:
+      - "${CONFIG_ROOT}/radarr:/config"
+      - "${MEDIA_ROOT}/Movies:/movies"
+      - "${DOWNLOADS_ROOT}:/downloads"
+    restart: unless-stopped
+
+  bazarr:
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: arrstack-bazarr
+    environment:
+      <<: *linuxserver-env
+    ports:
+      - "${BAZARR_PORT:-6767}:6767"
+    volumes:
+      - "${CONFIG_ROOT}/bazarr:/config"
+      - "${MEDIA_ROOT}/Movies:/movies"
+      - "${MEDIA_ROOT}/TV:/tv"
+    restart: unless-stopped
+
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: arrstack-jellyfin
+    environment:
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${JELLYFIN_PORT:-8096}:8096"
+    volumes:
+      - "${CONFIG_ROOT}/jellyfin:/config"
+      - "${CONFIG_ROOT}/jellyfin-cache:/cache"
+      - "${MEDIA_ROOT}:/media:ro"
+    restart: unless-stopped
+
+  jellyseerr:
+    image: fallenbagel/jellyseerr:latest
+    container_name: arrstack-jellyseerr
+    depends_on:
+      - jellyfin
+      - sonarr
+      - radarr
+    environment:
+      LOG_LEVEL: info
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${JELLYSEERR_PORT:-5055}:5055"
+    volumes:
+      - "${CONFIG_ROOT}/jellyseerr:/app/config"
+    restart: unless-stopped

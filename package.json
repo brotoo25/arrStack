@@ -1,0 +1,39 @@
+{
+  "name": "arrstack",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,green \"tsx watch server/index.ts\" \"vite --host 0.0.0.0\"",
+    "dev:api": "tsx watch server/index.ts",
+    "dev:web": "vite --host 0.0.0.0",
+    "bootstrap": "tsx scripts/bootstrap.ts",
+    "build": "tsc -p tsconfig.server.json && tsc -p tsconfig.app.json && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "start": "node dist/server/index.js",
+    "compose:config": "docker compose -p arrstack -f docker/compose.media.yml --env-file .arrstack/arrstack.env config",
+    "compose:up": "docker compose -p arrstack -f docker/compose.media.yml --env-file .arrstack/arrstack.env up -d",
+    "compose:down": "docker compose -p arrstack -f docker/compose.media.yml --env-file .arrstack/arrstack.env down"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.2.0",
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "lucide-react": "^1.14.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^25.7.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^4.7.0",
+    "concurrently": "^9.2.1",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.3",
+    "vite": "^6.4.2"
+  }
+}
