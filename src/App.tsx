@@ -25,10 +25,11 @@ import {
   Server,
   ShieldCheck,
   Square,
+  Upload,
   Wand2,
   X
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./lib/api";
 import {
   SERVICE_CATALOG,
@@ -40,6 +41,7 @@ import {
 
 type RuntimeStatus = "online" | "starting" | "offline" | "blocked" | "unknown";
 type StackAction = "start" | "stop" | "restart" | "update";
+type SecondaryPanel = "health" | "modules" | "credentials";
 
 interface ServiceRuntime {
   id: string;
@@ -611,129 +613,118 @@ function OnboardingFlow({
   provisioning,
   jellyseerrOnline,
   access,
-  loading,
-  onStart,
-  onCopyValue,
-  onOpenJellyseerr
+  loading
 }: {
   setupReady: boolean;
   provisioning?: ProvisioningState;
   jellyseerrOnline: boolean;
   access?: AccessState;
   loading: boolean;
-  onStart: () => void;
-  onCopyValue: (value: string, message: string) => void;
-  onOpenJellyseerr: () => void;
 }) {
   const configured = provisioning?.status === "ready";
-  const credentials = access?.jellyseerr;
-  const credentialsReady = Boolean(configured && jellyseerrOnline && credentials);
+  const credentialsReady = Boolean(configured && jellyseerrOnline && access?.jellyseerr);
+  const preparing = loading || provisioning?.status === "running";
   const setupStep: StepState = setupReady ? "complete" : "current";
   const configureStep: StepState = !setupReady ? "locked" : configured ? "complete" : "current";
-  const loginStep: StepState = credentialsReady ? "current" : "locked";
-  const loginBundle = credentials
-    ? `Login with ${credentials.loginProvider}\nUsername: ${credentials.username}\nPassword: ${credentials.password}`
-    : "";
+  const loginStep: StepState = credentialsReady || configured ? "current" : "locked";
+  const stageStatus = !setupReady
+    ? "VPN setup required"
+    : preparing
+      ? "Preparing the stack"
+      : !configured
+        ? "Ready to start"
+        : credentialsReady
+          ? "Ready to request"
+          : "Waiting for Jellyseerr";
+  const stageCopy = !setupReady
+    ? "Add one WireGuard config first. After that, ArrStack can start the stack and wire the apps together."
+    : !configured
+      ? "Start the stack once. ArrStack will create credentials, connect the services, and prepare Jellyseerr."
+      : credentialsReady
+        ? "Jellyseerr is the front door. Open it, sign in with the generated Jellyfin login, and request movies."
+        : "The apps are configured. Jellyseerr will unlock as soon as the service is reachable.";
 
   return (
-    <section className="onboarding-flow" aria-label="ArrStack setup steps">
-      <article className={`onboarding-step step-${setupStep}`}>
-        <header>
+    <section className={`etcher-stage ${credentialsReady ? "stage-ready" : ""}`} aria-label="ArrStack request flow">
+      <div className="stage-kicker">
+        <span className="eyebrow">ArrStack</span>
+        <StatusPill status={jellyseerrOnline ? "online" : setupReady ? "starting" : "unknown"} />
+      </div>
+
+      <div className="stage-copy">
+        <span>{stageStatus}</span>
+        <h1>Request movies through Jellyseerr.</h1>
+        <p>{stageCopy}</p>
+      </div>
+
+      <div className="etcher-flow">
+        <article className={`onboarding-step step-${setupStep}`}>
           <span className="step-number">1</span>
           <div>
-            <span className="eyebrow">VPN config</span>
-            <h2>Add the VPN file</h2>
+            <ShieldCheck size={24} />
+            <span className="eyebrow">VPN</span>
+            <h2>{setupReady ? "Ready" : "Add config"}</h2>
+            <p>{setupReady ? "Tunnel values are saved locally." : "Paste one WireGuard config."}</p>
           </div>
           {stepIcon(setupStep)}
-        </header>
-        <p>
-          Paste a WireGuard config once. ArrStack keeps private tunnel values local and reuses them
-          when the stack starts.
-        </p>
-        <a className="step-link" href="#setup">
-          {setupReady ? "Review VPN setup" : "Go to VPN setup"}
-        </a>
-      </article>
+        </article>
 
-      <article className={`onboarding-step step-${configureStep}`}>
-        <header>
+        <article className={`onboarding-step step-${configureStep}`}>
           <span className="step-number">2</span>
           <div>
-            <span className="eyebrow">Auto configure</span>
-            <h2>Start the apps</h2>
+            <Boxes size={24} />
+            <span className="eyebrow">Stack</span>
+            <h2>{configured ? "Configured" : "Prepare"}</h2>
+            <p>{configured ? "Apps are connected." : "Start containers and provision apps."}</p>
           </div>
-          {loading ? <LoaderCircle size={18} className="spin" /> : stepIcon(configureStep)}
-        </header>
-        <p>
-          This starts the containers, generates app credentials, and connects Jellyseerr, Jellyfin,
-          Sonarr, Radarr, Prowlarr, Bazarr, and qBittorrent.
-        </p>
-        <button
-          type="button"
-          className="primary-action"
-          onClick={onStart}
-          disabled={!setupReady || loading || configured}
-        >
-          {loading ? <LoaderCircle size={17} className="spin" /> : <Play size={17} />}
-          {configured ? "Apps configured" : loading ? "Configuring" : "Start & configure"}
-        </button>
-      </article>
+          {preparing ? <LoaderCircle size={18} className="spin" /> : stepIcon(configureStep)}
+        </article>
 
-      <article className={`onboarding-step step-${loginStep}`}>
-        <header>
+        <article className={`onboarding-step step-${loginStep}`}>
           <span className="step-number">3</span>
           <div>
-            <span className="eyebrow">Use the app</span>
-            <h2>Sign in to Jellyseerr</h2>
+            <Film size={24} />
+            <span className="eyebrow">Request</span>
+            <h2>Jellyseerr</h2>
+            <p>{credentialsReady ? "Ready for movie requests." : "Unlocks after setup."}</p>
           </div>
           {credentialsReady ? <LogIn size={18} /> : stepIcon(loginStep)}
-        </header>
-        <p>
-          Jellyseerr is ready when it shows a login screen. Use the generated Jellyfin account below.
-        </p>
+        </article>
+      </div>
+    </section>
+  );
+}
 
-        {credentials ? (
-          <div className="generated-login">
-            <div className="login-provider">
-              <span>Choose</span>
-              <strong>Login with {credentials.loginProvider}</strong>
-            </div>
-            <CopyValueRow
-              label="Username"
-              value={credentials.username}
-              onCopy={() => onCopyValue(credentials.username, "Jellyseerr username copied.")}
-            />
-            <CopyValueRow
-              label="Password"
-              value={credentials.password}
-              secret
-              onCopy={() => onCopyValue(credentials.password, "Jellyseerr password copied.")}
-            />
-            <div className="final-actions">
-              <button
-                type="button"
-                onClick={() => onCopyValue(loginBundle, "Jellyseerr login copied.")}
-              >
-                <Clipboard size={16} />
-                Copy login
-              </button>
-              <button
-                type="button"
-                className="primary-action"
-                onClick={onOpenJellyseerr}
-                disabled={!credentialsReady}
-              >
-                <ExternalLink size={16} />
-                Open Jellyseerr
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="generated-login locked-login">
-            Generated login appears here after the stack is prepared.
-          </div>
-        )}
-      </article>
+function HealthDock({ overview, runtimes }: { overview?: MediaOverview; runtimes: ServiceRuntime[] }) {
+  const online = runtimes.filter((service) => service.status === "online").length;
+  const blocked = runtimes.filter((service) => service.status === "blocked").length;
+  const ready = overview?.readiness.filter((item) => item.state === "ready").length ?? 0;
+  const total = overview?.readiness.length ?? 0;
+  const jellyseerr = runtimes.find((service) => service.id === "jellyseerr");
+
+  return (
+    <section className="health-dock" aria-label="Stack health checks">
+      <div>
+        <span>Jellyseerr</span>
+        <StatusPill status={jellyseerr?.status ?? "unknown"} />
+      </div>
+      <div>
+        <span>Services</span>
+        <strong>
+          {online}/{SERVICE_CATALOG.length}
+        </strong>
+      </div>
+      <div>
+        <span>Readiness</span>
+        <strong>
+          {ready}/{total || "-"}
+        </strong>
+      </div>
+      <div>
+        <span>Blocked</span>
+        <strong>{blocked}</strong>
+      </div>
+      <a href="#overview">Health details</a>
     </section>
   );
 }
@@ -807,7 +798,7 @@ function VpnProviderShortcuts() {
           <span className="eyebrow">Provider</span>
           <h3>Download a WireGuard config</h3>
           <p>
-            Open your VPN provider, download a WireGuard config, then paste it below. If the
+            Open your VPN provider, download a WireGuard config, then import it below. If the
             provider asks for a public key, use the copy button in this setup flow.
           </p>
         </div>
@@ -866,20 +857,63 @@ function SetupWizard({
   onSaveConfig: (configText: string) => Promise<boolean>;
 }) {
   const [configText, setConfigText] = useState("");
+  const [configFileName, setConfigFileName] = useState<string>();
+  const [fileImportError, setFileImportError] = useState<string>();
+  const [draggingConfig, setDraggingConfig] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const complete = Boolean(setup?.complete);
   const keyReady = Boolean(setup?.vpn.hasWireguardPrivateKey);
   const publicKeyReady = Boolean(setup?.vpn.wireguardClientPublicKey);
+
+  async function importConfigFile(file?: File | null) {
+    if (!file) {
+      return;
+    }
+
+    setFileImportError(undefined);
+
+    if (file.name.toLowerCase().endsWith(".zip")) {
+      setFileImportError("Extract the WireGuard .conf file from the download, then import that file.");
+      return;
+    }
+
+    if (file.size > 256 * 1024) {
+      setFileImportError("That file is too large for a WireGuard config.");
+      return;
+    }
+
+    try {
+      const text = await file.text();
+
+      if (!text.trim()) {
+        setFileImportError("That config file is empty.");
+        return;
+      }
+
+      if (text.includes("\u0000")) {
+        setFileImportError("That looks like a binary file. Import the provider's plain-text .conf file.");
+        return;
+      }
+
+      setConfigText(text.trim());
+      setConfigFileName(file.name);
+    } catch {
+      setFileImportError("ArrStack could not read that config file.");
+    }
+  }
 
   async function saveConfig() {
     const saved = await onSaveConfig(configText);
 
     if (saved) {
       setConfigText("");
+      setConfigFileName(undefined);
+      setFileImportError(undefined);
     }
   }
 
   return (
-    <section id="setup" className={`setup-panel ${complete ? "setup-complete" : ""}`}>
+    <section className={`setup-panel ${complete ? "setup-complete" : ""}`}>
       <div className="setup-intro">
         <div>
           <span className="eyebrow">Setup</span>
@@ -929,14 +963,66 @@ function SetupWizard({
           <div className="config-import-heading">
             <FileKey2 size={19} />
             <div>
-              <label htmlFor="wg-config">Paste WireGuard config</label>
-              <p>ArrStack reads the file and saves the required values in the background.</p>
+              <label htmlFor="wg-config">Import WireGuard config</label>
+              <p>Drop a provider config file, choose one from disk, or paste the contents below.</p>
             </div>
           </div>
+          <div
+            className={`config-file-drop ${draggingConfig ? "config-file-dragging" : ""}`}
+            onDragEnter={(event) => {
+              event.preventDefault();
+              setDraggingConfig(true);
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "copy";
+              setDraggingConfig(true);
+            }}
+            onDragLeave={() => setDraggingConfig(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDraggingConfig(false);
+              void importConfigFile(event.dataTransfer.files.item(0));
+            }}
+          >
+            <input
+              ref={fileInputRef}
+              className="config-file-input"
+              type="file"
+              accept=".conf,.txt,.wg,text/plain,application/octet-stream"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.item(0);
+                event.currentTarget.value = "";
+                void importConfigFile(file);
+              }}
+            />
+            <div>
+              <strong>{configFileName ?? "Drop provider config file"}</strong>
+              <span>
+                {configFileName
+                  ? "Loaded into the editor below."
+                  : "Supports plain-text WireGuard .conf files."}
+              </span>
+            </div>
+            <button type="button" onClick={() => fileInputRef.current?.click()}>
+              <Upload size={16} />
+              Choose file
+            </button>
+          </div>
+          {fileImportError ? (
+            <div className="config-import-error">
+              <CircleAlert size={15} />
+              {fileImportError}
+            </div>
+          ) : null}
           <textarea
             id="wg-config"
             value={configText}
-            onChange={(event) => setConfigText(event.target.value)}
+            onChange={(event) => {
+              setConfigText(event.target.value);
+              setConfigFileName(undefined);
+              setFileImportError(undefined);
+            }}
             placeholder="[Interface]&#10;PrivateKey = ...&#10;Address = 10.x.x.x/32&#10;&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = vpn.example.com:51820"
           />
           <button
@@ -1148,6 +1234,128 @@ function CredentialDialog({
   );
 }
 
+function secondaryPanelTitle(panel: SecondaryPanel): string {
+  if (panel === "health") {
+    return "Health checks";
+  }
+
+  if (panel === "modules") {
+    return "Modules";
+  }
+
+  return "Credentials";
+}
+
+function SecondaryPanelDialog({
+  panel,
+  bootstrap,
+  runtimes,
+  setupReady,
+  loading,
+  provisioning,
+  overview,
+  runtimeById,
+  access,
+  onClose,
+  onBootstrap,
+  onStackAction,
+  onUpdateModule,
+  onOpenCredentials,
+  onCopyValue,
+  onOpenJellyseerr
+}: {
+  panel?: SecondaryPanel;
+  bootstrap?: BootstrapState;
+  runtimes: ServiceRuntime[];
+  setupReady: boolean;
+  loading: boolean;
+  provisioning?: ProvisioningState;
+  overview?: MediaOverview;
+  runtimeById: Map<string, ServiceRuntime>;
+  access?: AccessState;
+  onClose: () => void;
+  onBootstrap: () => void;
+  onStackAction: (action: Exclude<StackAction, "start">) => void;
+  onUpdateModule: (serviceId: string) => void;
+  onOpenCredentials: (serviceId: string) => void;
+  onCopyValue: (value: string, message: string) => void;
+  onOpenJellyseerr: () => void;
+}) {
+  if (!panel) {
+    return null;
+  }
+
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+      <section
+        className="secondary-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="secondary-dialog-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header>
+          <div>
+            <span className="eyebrow">ArrStack</span>
+            <h2 id="secondary-dialog-title">{secondaryPanelTitle(panel)}</h2>
+          </div>
+          <button type="button" title="Close" className="icon-button" onClick={onClose}>
+            <X size={17} />
+          </button>
+        </header>
+
+        <div className="secondary-dialog-content">
+          {panel === "health" ? (
+            <>
+              <StackSummary
+                bootstrap={bootstrap}
+                runtimes={runtimes}
+                setupReady={setupReady}
+                onBootstrap={onBootstrap}
+                onStackAction={onStackAction}
+                loading={loading}
+              />
+              <ProvisioningPanel provisioning={provisioning} />
+              <MediaWorkflow overview={overview} runtimes={runtimes} />
+            </>
+          ) : null}
+
+          {panel === "modules" ? (
+            <section className="services-section">
+              <div className="section-heading">
+                <div>
+                  <span className="eyebrow">Service catalog</span>
+                  <h2>Open-source apps, managed as modules</h2>
+                </div>
+              </div>
+              <div className="services-grid">
+                {SERVICE_CATALOG.map((service) => (
+                  <ServiceCard
+                    key={service.id}
+                    service={service}
+                    runtime={runtimeById.get(service.id)}
+                    onUpdateModule={onUpdateModule}
+                    onOpenCredentials={onOpenCredentials}
+                  />
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {panel === "credentials" ? (
+            <CredentialPanel
+              bootstrap={bootstrap}
+              access={access}
+              onCopyValue={onCopyValue}
+              onOpenJellyseerr={onOpenJellyseerr}
+            />
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function CredentialPanel({
   bootstrap,
   access,
@@ -1274,6 +1482,7 @@ export default function App() {
   const [setupNotice, setSetupNotice] = useState<string>();
   const [actionResult, setActionResult] = useState<ActionResult>();
   const [credentialServiceId, setCredentialServiceId] = useState<string>();
+  const [secondaryPanel, setSecondaryPanel] = useState<SecondaryPanel>();
   const [error, setError] = useState<string>();
 
   const runtimeById = useMemo(
@@ -1562,47 +1771,36 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <header className="topbar">
         <a className="brand" href="/">
           <img src="/arrstack.svg" alt="" />
           <span>ArrStack</span>
         </a>
-        <nav>
-          <a href="#overview" className="active">
-            <Activity size={17} />
-            Overview
-          </a>
-          <a href="#setup">
-            <ShieldCheck size={17} />
-            Setup
-          </a>
-          <a href="#services">
-            <Server size={17} />
-            Services
-          </a>
-          <a href="#workflow">
-            <Film size={17} />
-            Workflow
-          </a>
-          <a href="#credentials">
-            <KeyRound size={17} />
+        <nav aria-label="Secondary navigation">
+          <a href="#setup">Setup</a>
+          <button type="button" onClick={() => setSecondaryPanel("health")}>
+            Health
+          </button>
+          <button type="button" onClick={() => setSecondaryPanel("modules")}>
+            Modules
+          </button>
+          <button type="button" onClick={() => setSecondaryPanel("credentials")}>
             Credentials
-          </a>
+          </button>
         </nav>
-      </aside>
-
-      <main>
-        <header className="topbar">
-          <div>
-            <span className="eyebrow">Local media control plane</span>
-            <h1>Set up ArrStack in three steps</h1>
-          </div>
+        <div className="topbar-actions">
+          <span className="stack-chip">
+            <span className={jellyseerrOnline ? "chip-dot chip-dot-ready" : "chip-dot"} />
+            {jellyseerrOnline ? "Jellyseerr online" : "Local stack"}
+          </span>
           <button type="button" title="Refresh status" onClick={() => void refresh()}>
             <RefreshCw size={17} />
             Refresh
           </button>
-        </header>
+        </div>
+      </header>
 
+      <main>
         {error ? (
           <div className="error-banner">
             <CircleAlert size={18} />
@@ -1623,68 +1821,64 @@ export default function App() {
           jellyseerrOnline={jellyseerrOnline}
           access={access}
           loading={loading}
-          onStart={() => void bootstrapStack()}
-          onCopyValue={(value, message) => void copyValue(value, message)}
-          onOpenJellyseerr={openJellyseerr}
         />
 
-        <SetupWizard
-          setup={setup}
-          loading={setupLoading}
-          generatingKeys={keygenLoading}
-          notice={setupNotice}
-          onGenerateKeys={() => void generateKeys()}
-          onCopyClientPublicKey={() => void copyClientPublicKey()}
-          onSaveConfig={saveImportedWireGuardConfig}
-        />
+        {setup?.complete ? <HealthDock overview={overview} runtimes={runtimes} /> : null}
 
-        <div id="overview">
-          <StackSummary
-            bootstrap={bootstrap}
-            runtimes={runtimes}
-            setupReady={Boolean(setup?.complete)}
-            onBootstrap={() => void bootstrapStack()}
-            onStackAction={(action) => void runStackAction(action)}
-            loading={loading}
-          />
-          <ProvisioningPanel provisioning={provisioning} />
-        </div>
-
-        <div id="workflow">
-          <MediaWorkflow overview={overview} runtimes={runtimes} />
-        </div>
-
-        <section id="services" className="services-section">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">Service catalog</span>
-              <h2>Open-source apps, managed as modules</h2>
-            </div>
+        {!setup?.complete ? (
+          <div id="setup">
+            <SetupWizard
+              setup={setup}
+              loading={setupLoading}
+              generatingKeys={keygenLoading}
+              notice={setupNotice}
+              onGenerateKeys={() => void generateKeys()}
+              onCopyClientPublicKey={() => void copyClientPublicKey()}
+              onSaveConfig={saveImportedWireGuardConfig}
+            />
           </div>
-          <div className="services-grid">
-            {SERVICE_CATALOG.map((service) => (
-              <ServiceCard
-                key={service.id}
-                service={service}
-                runtime={runtimeById.get(service.id)}
-                onUpdateModule={(serviceId) => void updateModule(serviceId)}
-                onOpenCredentials={setCredentialServiceId}
-              />
-            ))}
-          </div>
-        </section>
+        ) : (
+          <details id="setup" className="details-panel">
+            <summary>
+              <span>
+                <ShieldCheck size={18} />
+                VPN setup
+              </span>
+              <strong>Ready</strong>
+            </summary>
+            <SetupWizard
+              setup={setup}
+              loading={setupLoading}
+              generatingKeys={keygenLoading}
+              notice={setupNotice}
+              onGenerateKeys={() => void generateKeys()}
+              onCopyClientPublicKey={() => void copyClientPublicKey()}
+              onSaveConfig={saveImportedWireGuardConfig}
+            />
+          </details>
+        )}
 
-        <div id="credentials">
-          <CredentialPanel
-            bootstrap={bootstrap}
-            access={access}
-            onCopyValue={(value, message) => void copyValue(value, message)}
-            onOpenJellyseerr={openJellyseerr}
-          />
-        </div>
       </main>
 
       <CommandDrawer result={actionResult} onClose={() => setActionResult(undefined)} />
+      <SecondaryPanelDialog
+        panel={secondaryPanel}
+        bootstrap={bootstrap}
+        runtimes={runtimes}
+        setupReady={Boolean(setup?.complete)}
+        loading={loading}
+        provisioning={provisioning}
+        overview={overview}
+        runtimeById={runtimeById}
+        access={access}
+        onClose={() => setSecondaryPanel(undefined)}
+        onBootstrap={() => void bootstrapStack()}
+        onStackAction={(action) => void runStackAction(action)}
+        onUpdateModule={(serviceId) => void updateModule(serviceId)}
+        onOpenCredentials={setCredentialServiceId}
+        onCopyValue={(value, message) => void copyValue(value, message)}
+        onOpenJellyseerr={openJellyseerr}
+      />
       <CredentialDialog
         service={selectedCredentialService}
         fallbackName={selectedCredentialFallback}
