@@ -1,14 +1,16 @@
 # ArrStack
 
+<a href="https://www.buymeacoffee.com/broto" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" style="height: 60px !important;width: 217px !important;" ></a>
+
 ArrStack is a local web dashboard for running one Docker Compose media stack. It gives you a single control plane for setup, stack lifecycle, health checks, generated credentials, and app handoff while keeping Jellyseerr, Jellyfin, Radarr, Sonarr, Prowlarr, FlareSolverr, Bazarr, qBittorrent, and Gluetun in their own upgradeable containers.
 
 ArrStack does not include media, trackers, indexers, VPN credentials, or content sources. Use it only with media and sources you are legally allowed to access.
 
 ## Screenshots
 
-![ArrStack operations center](docs/screenshots/arrstack-operations.png)
-
 ![ArrStack setup flow](docs/screenshots/arrstack-setup.png)
+
+![ArrStack operations center](docs/screenshots/arrstack-operations.png)
 
 ## What You Need
 
