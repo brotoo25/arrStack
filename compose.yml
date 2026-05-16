@@ -1,0 +1,27 @@
+name: arrstack-control
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: arrstack-web:local
+    container_name: arrstack-web
+    environment:
+      ARRSTACK_API_PORT: ${ARRSTACK_API_PORT:-4174}
+      ARRSTACK_BROWSER_HOST: 127.0.0.1
+      ARRSTACK_BROWSER_URL: http://127.0.0.1:${ARRSTACK_API_PORT:-4174}
+      ARRSTACK_GID: ${ARRSTACK_GID:-}
+      ARRSTACK_HOST_ROOT: ${PWD}
+      ARRSTACK_ROOT: /app
+      ARRSTACK_SERVICE_HOST: host.docker.internal
+      ARRSTACK_STATE_ROOT: /workspace
+      ARRSTACK_UID: ${ARRSTACK_UID:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${ARRSTACK_API_PORT:-4174}:${ARRSTACK_API_PORT:-4174}"
+    restart: unless-stopped
+    volumes:
+      - .:/workspace
+      - /var/run/docker.sock:/var/run/docker.sock

@@ -3,6 +3,7 @@ import { access } from "node:fs/promises";
 import { promisify } from "node:util";
 import { SERVICE_CATALOG, SERVICE_BY_ID } from "../src/lib/catalog.js";
 import { composeFile, envFile, rootDir } from "./paths.js";
+import { browserServiceUrl, serviceUrl } from "./service-urls.js";
 
 const execFileAsync = promisify(execFile);
 const composeProjectName = "arrstack";
@@ -133,8 +134,8 @@ export async function getServiceRuntimes(): Promise<ServiceRuntime[]> {
       id: service.id,
       name: service.name,
       status: "blocked",
-      healthUrl: `http://127.0.0.1:${service.port}${service.healthPath}`,
-      localUrl: `http://127.0.0.1:${service.port}${service.urlPath}`,
+      healthUrl: browserServiceUrl(service, service.healthPath),
+      localUrl: browserServiceUrl(service),
       message: "Bootstrap has not generated the local environment yet."
     }));
   }
@@ -158,8 +159,8 @@ export async function getServiceRuntimes(): Promise<ServiceRuntime[]> {
   return Promise.all(
     SERVICE_CATALOG.map(async (service) => {
       const composeService = composeByService.get(service.id);
-      const healthUrl = `http://127.0.0.1:${service.port}${service.healthPath}`;
-      const localUrl = `http://127.0.0.1:${service.port}${service.urlPath}`;
+      const healthUrl = browserServiceUrl(service, service.healthPath);
+      const localUrl = browserServiceUrl(service);
 
       if (composeError) {
         return {
@@ -173,7 +174,7 @@ export async function getServiceRuntimes(): Promise<ServiceRuntime[]> {
       }
 
       const composeStatus = toStatus(composeService?.State, composeService?.Health);
-      const healthStatus = composeStatus === "online" ? await fetchHealth(healthUrl) : undefined;
+      const healthStatus = composeStatus === "online" ? await fetchHealth(serviceUrl(service.port, service.healthPath)) : undefined;
 
       return {
         id: service.id,

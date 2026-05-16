@@ -5,7 +5,7 @@ ArrStack is a local control plane for a self-hosted media stack. The project is 
 ## Product Direction
 
 - One local web app is the daily interface.
-- Docker Compose remains the first deployment target, so each service can still be upgraded, replaced, or inspected independently.
+- Docker Compose is the primary deployment target for the ArrStack web app and the media stack, so each service can still be upgraded, replaced, or inspected independently.
 - Service credentials are generated once and stored under `.arrstack/`; the UI talks to services through backend connectors instead of asking users to paste passwords into every app.
 - Indexers, content sources, VPN credentials, and media files are never bundled. Users are responsible for connecting only lawful sources and media they have the right to use.
 
@@ -13,11 +13,14 @@ ArrStack is a local control plane for a self-hosted media stack. The project is 
 
 - `src/` contains the React dashboard.
 - `server/` exposes the local orchestration API.
+- `Dockerfile` and root `compose.yml` run the built dashboard/API container.
 - `docker/compose.media.yml` defines the first media profile: Gluetun, qBittorrent, Prowlarr, Sonarr, Radarr, Bazarr, Jellyfin, and Jellyseerr.
 - `scripts/bootstrap.ts` creates `.arrstack/arrstack.env`, `.arrstack/secrets.json`, config directories, media directories, and download directories.
 - The Setup API and Setup panel generate local WireGuard client keys, persist required WireGuard/Gluetun settings into `.arrstack/arrstack.env`, and keep saved private keys out of the browser.
 
-The dashboard Start stack action runs the full Compose profile with `docker compose up -d` after VPN setup is complete. Per-service Docker actions are dry-run by default; start the API with `ARRSTACK_EXECUTE=1` only when you want the web UI to run individual service actions.
+The default run path is `docker compose up -d --build`, which starts only the ArrStack dashboard/API container. That container mounts the local project directory for generated state and the Docker socket for orchestration. Its backend reads the media Compose file from the image, stores generated state under the mounted project directory, writes host bind-mount paths into `.arrstack/arrstack.env`, and calls published service ports through `ARRSTACK_SERVICE_HOST`.
+
+The dashboard Start stack action runs the full media Compose profile with `docker compose up -d` after VPN setup is complete. Per-service Docker actions are dry-run by default; start the API with `ARRSTACK_EXECUTE=1` only when you want the web UI to run individual service actions.
 
 ## Credential Model
 

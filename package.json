@@ -11,6 +11,8 @@
     "build": "tsc -p tsconfig.server.json && tsc -p tsconfig.app.json && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "start": "node dist/server/index.js",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
     "compose:config": "docker compose -p arrstack -f docker/compose.media.yml --env-file .arrstack/arrstack.env config",
     "compose:up": "docker compose -p arrstack -f docker/compose.media.yml --env-file .arrstack/arrstack.env up -d",
     "compose:down": "docker compose -p arrstack -f docker/compose.media.yml --env-file .arrstack/arrstack.env down"

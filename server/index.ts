@@ -10,6 +10,7 @@ import type { SecretsFile } from "./secrets.js";
 import { getServiceRuntimes, runServiceAction, runStackAction } from "./orchestrator.js";
 import { rootDir } from "./paths.js";
 import { getProvisioningState, provisionStack } from "./provisioner.js";
+import { serviceOrigin, serviceUrl } from "./service-urls.js";
 import { generateWireGuardKeys, getSetupState, saveSetupState } from "./setup.js";
 
 const app = express();
@@ -282,7 +283,7 @@ async function arrFetch(
       headers.set("Content-Type", "application/json");
     }
 
-    const response = await fetch(`http://127.0.0.1:${port}${pathName}`, {
+    const response = await fetch(serviceUrl(port, pathName), {
       ...options,
       headers,
       signal: options.signal ?? AbortSignal.timeout(timeoutMs)
@@ -437,7 +438,7 @@ async function authenticateJellyfinFromSecrets(): Promise<JellyfinAuthResponse> 
   const secrets = await requireSecrets();
   const username = secrets.services.jellyfin?.username ?? secrets.admin.username;
   const password = secrets.services.jellyfin?.password ?? secrets.admin.password;
-  const auth = await fetch("http://127.0.0.1:8096/Users/AuthenticateByName", {
+  const auth = await fetch(serviceUrl(8096, "/Users/AuthenticateByName"), {
     method: "POST",
     headers: {
       Authorization: jellyfinAuthHeader(),
@@ -458,7 +459,7 @@ async function authenticateJellyfinFromSecrets(): Promise<JellyfinAuthResponse> 
 }
 
 async function getJellyfinSystemInfo(accessToken: string): Promise<JellyfinSystemInfo> {
-  const info = await fetch("http://127.0.0.1:8096/System/Info", {
+  const info = await fetch(serviceUrl(8096, "/System/Info"), {
     headers: {
       Authorization: jellyfinAuthHeader(accessToken)
     },
@@ -479,7 +480,7 @@ async function refreshJellyfinFromSecrets(): Promise<void> {
     throw new Error("Jellyfin authentication did not return an access token.");
   }
 
-  const refresh = await fetch("http://127.0.0.1:8096/Library/Refresh", {
+  const refresh = await fetch(serviceUrl(8096, "/Library/Refresh"), {
     method: "POST",
     headers: {
       Authorization: jellyfinAuthHeader(payload.AccessToken)
@@ -595,7 +596,10 @@ function proxyRequestHeaders(request: express.Request): Headers {
 function rewriteJellyfinLocation(value: string, request: express.Request): string {
   const origin = requestOrigin(request);
 
-  return value.replaceAll("http://127.0.0.1:8096", origin).replaceAll("http://localhost:8096", origin);
+  return value
+    .replaceAll(serviceOrigin(8096), origin)
+    .replaceAll("http://127.0.0.1:8096", origin)
+    .replaceAll("http://localhost:8096", origin);
 }
 
 async function proxyJellyfinRequest(
@@ -604,7 +608,7 @@ async function proxyJellyfinRequest(
   next: express.NextFunction
 ): Promise<void> {
   try {
-    const target = new URL(request.originalUrl, "http://127.0.0.1:8096");
+    const target = new URL(request.originalUrl, serviceOrigin(8096));
     const init: RequestInit & { duplex?: "half" } = {
       headers: proxyRequestHeaders(request),
       method: request.method,
@@ -720,7 +724,7 @@ function jellyfinHandoffHtml(): string {
 
 async function bazarrJson<T>(pathName: string, apiKey: string): Promise<T | undefined> {
   try {
-    const response = await fetch(`http://127.0.0.1:6767${pathName}`, {
+    const response = await fetch(serviceUrl(6767, pathName), {
       headers: {
         "X-API-KEY": apiKey
       },

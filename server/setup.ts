@@ -3,7 +3,7 @@ import { lookup } from "node:dns/promises";
 import { x25519 } from "@noble/curves/ed25519.js";
 import { z } from "zod";
 import { readEnvValues, updateEnvValues } from "./env-file.js";
-import { envFile } from "./paths.js";
+import { hostEnvFile } from "./paths.js";
 import { ensureBootstrapState } from "./secrets.js";
 
 const PLACEHOLDER = "replace_me";
@@ -158,7 +158,7 @@ export async function getSetupState(): Promise<SetupState> {
 
   return {
     complete: missing.length === 0,
-    envPath: envFile,
+    envPath: hostEnvFile,
     missing,
     vpn: {
       vpnServiceProvider: env.VPN_SERVICE_PROVIDER || "custom",

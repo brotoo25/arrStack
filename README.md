@@ -13,32 +13,33 @@ ArrStack does not include media, trackers, indexers, VPN credentials, or content
 ## What You Need
 
 - Docker Engine or Docker Desktop with Docker Compose v2.
-- Node.js 18, 20, or 22+ with npm.
 - A WireGuard configuration from your VPN provider for Gluetun.
 - Enough local disk space for downloads, media, and app config.
+- Node.js 18, 20, or 22+ with npm only if you are developing ArrStack without Docker.
 
 ## Quick Start
 
-Install dependencies and create local generated state:
+Start the ArrStack web app with Docker:
 
 ```bash
-npm install
-npm run bootstrap
+docker compose up -d --build
 ```
 
-Start the ArrStack API and web dashboard:
-
-```bash
-npm run dev
-```
-
-Open the dashboard printed by Vite, usually:
+Open the dashboard:
 
 ```text
-http://localhost:5173
+http://localhost:4174
 ```
 
-If port `5173` is busy, Vite prints the next available localhost URL.
+The dashboard creates `.arrstack/` and `data/` as needed, then uses Docker Compose to start and provision the media stack.
+
+Stop the dashboard:
+
+```bash
+docker compose down
+```
+
+ArrStack uses the mounted project directory owner for generated files. On Linux, you can override it with `ARRSTACK_UID=$(id -u) ARRSTACK_GID=$(id -g) docker compose up -d --build`.
 
 ## First Run
 
@@ -51,7 +52,9 @@ ArrStack starts the Docker Compose stack and provisions the upstream apps so the
 
 ## Stack Commands
 
-Validate the Compose file:
+The dashboard is the primary way to start, stop, restart, update, and provision the media stack.
+
+Validate the media Compose file after `.arrstack/arrstack.env` exists:
 
 ```bash
 npm run compose:config -- --quiet
@@ -80,6 +83,18 @@ Run the built server:
 ```bash
 npm start
 ```
+
+## Development
+
+Run the API and Vite dev server directly when working on the app:
+
+```bash
+npm install
+npm run bootstrap
+npm run dev
+```
+
+Open the Vite URL, usually `http://localhost:5173`. If port `5173` is busy, Vite prints the next available localhost URL.
 
 ## Local State
 

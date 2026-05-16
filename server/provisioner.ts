@@ -13,11 +13,12 @@ import {
   stateDir
 } from "./paths.js";
 import { requireSecrets, type SecretsFile } from "./secrets.js";
+import { applyGeneratedOwnership } from "./ownership.js";
+import { arrstackBrowserUrl, serviceUrl } from "./service-urls.js";
 
 const execFileAsync = promisify(execFile);
 const jellyfinInternalHost = "jellyfin";
-const arrstackBrowserUrl = `http://127.0.0.1:${Number(process.env.ARRSTACK_API_PORT ?? 4174)}`;
-const jellyfinExternalUrl = `${arrstackBrowserUrl}/jellyfin-handoff`;
+const jellyfinExternalUrl = `${arrstackBrowserUrl()}/jellyfin-handoff`;
 
 type ProvisionStatus = "idle" | "running" | "ready" | "failed";
 type ProvisionStepStatus = "pending" | "running" | "configured" | "skipped" | "failed";
@@ -268,6 +269,7 @@ function now(): string {
 async function writeState(state: ProvisioningState): Promise<void> {
   await mkdir(stateDir, { recursive: true });
   await writeFile(provisioningFile, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+  await applyGeneratedOwnership([stateDir, provisioningFile]);
 }
 
 export async function getProvisioningState(): Promise<ProvisioningState> {
@@ -340,11 +342,13 @@ async function writeIfChanged(filePath: string, content: string): Promise<boolea
   const current = await readTextIfExists(filePath);
 
   if (current === content) {
+    await applyGeneratedOwnership([path.dirname(filePath), filePath]);
     return false;
   }
 
   await mkdir(path.dirname(filePath), { recursive: true });
   await writeFile(filePath, content, { mode: 0o600 });
+  await applyGeneratedOwnership([path.dirname(filePath), filePath]);
   return true;
 }
 
@@ -552,10 +556,16 @@ async function seedServiceConfigs(secrets: SecretsFile): Promise<string[]> {
     changedServices.push("bazarr");
   }
 
-  await mkdir(path.join(downloadsDir, "complete", "movies"), { recursive: true });
-  await mkdir(path.join(downloadsDir, "complete", "tv"), { recursive: true });
-  await mkdir(path.join(mediaDir, "Movies"), { recursive: true });
-  await mkdir(path.join(mediaDir, "TV"), { recursive: true });
+  const movieDownloadsDir = path.join(downloadsDir, "complete", "movies");
+  const tvDownloadsDir = path.join(downloadsDir, "complete", "tv");
+  const moviesDir = path.join(mediaDir, "Movies");
+  const tvDir = path.join(mediaDir, "TV");
+
+  await mkdir(movieDownloadsDir, { recursive: true });
+  await mkdir(tvDownloadsDir, { recursive: true });
+  await mkdir(moviesDir, { recursive: true });
+  await mkdir(tvDir, { recursive: true });
+  await applyGeneratedOwnership([movieDownloadsDir, tvDownloadsDir, moviesDir, tvDir]);
 
   return changedServices;
 }
@@ -582,14 +592,14 @@ async function waitForHttp(url: string, timeoutMs = 120000): Promise<void> {
 
 async function waitForCoreApis(): Promise<void> {
   await Promise.all([
-    waitForHttp("http://127.0.0.1:8080/api/v2/app/version"),
-    waitForHttp("http://127.0.0.1:8989/ping"),
-    waitForHttp("http://127.0.0.1:7878/ping"),
-    waitForHttp("http://127.0.0.1:9696/ping"),
-    waitForHttp("http://127.0.0.1:8191/"),
-    waitForHttp("http://127.0.0.1:6767/api/system/status"),
-    waitForHttp("http://127.0.0.1:8096/System/Info/Public"),
-    waitForHttp("http://127.0.0.1:5055/api/v1/status")
+    waitForHttp(serviceUrl(8080, "/api/v2/app/version")),
+    waitForHttp(serviceUrl(8989, "/ping")),
+    waitForHttp(serviceUrl(7878, "/ping")),
+    waitForHttp(serviceUrl(9696, "/ping")),
+    waitForHttp(serviceUrl(8191, "/")),
+    waitForHttp(serviceUrl(6767, "/api/system/status")),
+    waitForHttp(serviceUrl(8096, "/System/Info/Public")),
+    waitForHttp(serviceUrl(5055, "/api/v1/status"))
   ]);
 }
 
@@ -643,7 +653,7 @@ function formBody(values: Record<string, string | number | boolean>): URLSearchP
 }
 
 async function qbitLogin(username: string, password: string): Promise<string | undefined> {
-  const response = await fetch("http://127.0.0.1:8080/api/v2/auth/login", {
+  const response = await fetch(serviceUrl(8080, "/api/v2/auth/login"), {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded"
@@ -704,7 +714,7 @@ async function configureQbittorrent(secrets: SecretsFile): Promise<void> {
     create_subfolder_enabled: true
   };
 
-  await request("http://127.0.0.1:8080/api/v2/app/setPreferences", {
+  await request(serviceUrl(8080, "/api/v2/app/setPreferences"), {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -718,7 +728,7 @@ async function configureQbittorrent(secrets: SecretsFile): Promise<void> {
     ["tv", "/downloads/complete/tv"]
   ] as const) {
     await request(
-      "http://127.0.0.1:8080/api/v2/torrents/createCategory",
+      serviceUrl(8080, "/api/v2/torrents/createCategory"),
       {
         method: "POST",
         headers: {
@@ -740,13 +750,13 @@ function arrHeaders(apiKey: string): HeadersInit {
 }
 
 async function arrGet<T>(port: number, pathName: string, apiKey: string): Promise<T> {
-  return jsonRequest<T>(`http://127.0.0.1:${port}${pathName}`, {
+  return jsonRequest<T>(serviceUrl(port, pathName), {
     headers: arrHeaders(apiKey)
   });
 }
 
 async function arrPost<T>(port: number, pathName: string, apiKey: string, body: unknown): Promise<T> {
-  return jsonRequest<T>(`http://127.0.0.1:${port}${pathName}`, {
+  return jsonRequest<T>(serviceUrl(port, pathName), {
     method: "POST",
     headers: arrHeaders(apiKey),
     body: JSON.stringify(body)
@@ -754,7 +764,7 @@ async function arrPost<T>(port: number, pathName: string, apiKey: string, body: 
 }
 
 async function arrPut<T>(port: number, pathName: string, apiKey: string, body: unknown): Promise<T> {
-  return jsonRequest<T>(`http://127.0.0.1:${port}${pathName}`, {
+  return jsonRequest<T>(serviceUrl(port, pathName), {
     method: "PUT",
     headers: arrHeaders(apiKey),
     body: JSON.stringify(body)
@@ -763,7 +773,7 @@ async function arrPut<T>(port: number, pathName: string, apiKey: string, body: u
 
 async function arrDelete(port: number, pathName: string, apiKey: string): Promise<void> {
   await request(
-    `http://127.0.0.1:${port}${pathName}`,
+    serviceUrl(port, pathName),
     {
       method: "DELETE",
       headers: arrHeaders(apiKey)
@@ -780,13 +790,13 @@ function bazarrHeaders(apiKey: string, contentType?: string): HeadersInit {
 }
 
 async function bazarrGet<T>(pathName: string, apiKey: string): Promise<T> {
-  return jsonRequest<T>(`http://127.0.0.1:6767${pathName}`, {
+  return jsonRequest<T>(serviceUrl(6767, pathName), {
     headers: bazarrHeaders(apiKey)
   });
 }
 
 async function bazarrPostForm(pathName: string, apiKey: string, body: URLSearchParams): Promise<void> {
-  await request(`http://127.0.0.1:6767${pathName}`, {
+  await request(serviceUrl(6767, pathName), {
     method: "POST",
     headers: bazarrHeaders(apiKey, "application/x-www-form-urlencoded"),
     body
@@ -794,7 +804,7 @@ async function bazarrPostForm(pathName: string, apiKey: string, body: URLSearchP
 }
 
 async function bazarrPatch(pathName: string, apiKey: string): Promise<void> {
-  await request(`http://127.0.0.1:6767${pathName}`, {
+  await request(serviceUrl(6767, pathName), {
     method: "PATCH",
     headers: bazarrHeaders(apiKey)
   });
@@ -1502,7 +1512,7 @@ async function authenticateJellyfin(secrets: SecretsFile): Promise<JellyfinAuth>
   const username = secrets.services.jellyfin?.username ?? secrets.admin.username;
   const password = secrets.services.jellyfin?.password ?? secrets.admin.password;
 
-  return jsonRequest<JellyfinAuth>("http://127.0.0.1:8096/Users/AuthenticateByName", {
+  return jsonRequest<JellyfinAuth>(serviceUrl(8096, "/Users/AuthenticateByName"), {
     method: "POST",
     headers: {
       Authorization: jellyfinAuthHeader(),
@@ -1527,7 +1537,7 @@ function newestJellyfinKey(keys: JellyfinKey[], appName: string): JellyfinKey | 
 }
 
 async function listJellyfinApiKeys(token: string): Promise<JellyfinKey[]> {
-  const keys = await jsonRequest<{ Items?: JellyfinKey[] }>("http://127.0.0.1:8096/Auth/Keys", {
+  const keys = await jsonRequest<{ Items?: JellyfinKey[] }>(serviceUrl(8096, "/Auth/Keys"), {
     headers: {
       Authorization: jellyfinAuthHeader(token)
     }
@@ -1543,12 +1553,16 @@ async function ensureJellyfinApiKey(token: string, appName: "ArrStack" | "Jellys
     return existing.AccessToken;
   }
 
-  await request(`http://127.0.0.1:8096/Auth/Keys?app=${encodeURIComponent(appName)}`, {
-    method: "POST",
-    headers: {
-      Authorization: jellyfinAuthHeader(token)
-    }
-  }, [204]);
+  await request(
+    serviceUrl(8096, `/Auth/Keys?app=${encodeURIComponent(appName)}`),
+    {
+      method: "POST",
+      headers: {
+        Authorization: jellyfinAuthHeader(token)
+      }
+    },
+    [204]
+  );
 
   const key = newestJellyfinKey(await listJellyfinApiKeys(token), appName);
 
@@ -1565,7 +1579,7 @@ async function ensureJellyfinLibrary(
   collectionType: "movies" | "tvshows",
   location: "/media/Movies" | "/media/TV"
 ): Promise<void> {
-  const libraries = await jsonRequest<JellyfinLibrary[]>("http://127.0.0.1:8096/Library/VirtualFolders", {
+  const libraries = await jsonRequest<JellyfinLibrary[]>(serviceUrl(8096, "/Library/VirtualFolders"), {
     headers: {
       Authorization: jellyfinAuthHeader(token)
     }
@@ -1577,9 +1591,9 @@ async function ensureJellyfinLibrary(
 
   if (!existingLibrary) {
     await request(
-      `http://127.0.0.1:8096/Library/VirtualFolders?name=${encodeURIComponent(
+      serviceUrl(8096, `/Library/VirtualFolders?name=${encodeURIComponent(
         name
-      )}&collectionType=${collectionType}&refreshLibrary=false`,
+      )}&collectionType=${collectionType}&refreshLibrary=false`),
       {
         method: "POST",
         headers: {
@@ -1600,7 +1614,7 @@ async function ensureJellyfinLibrary(
   }
 
   await request(
-    `http://127.0.0.1:8096/Library/VirtualFolders/Paths?name=${encodeURIComponent(libraryName)}`,
+    serviceUrl(8096, `/Library/VirtualFolders/Paths?name=${encodeURIComponent(libraryName)}`),
     {
       method: "POST",
       headers: {
@@ -1618,7 +1632,7 @@ async function ensureJellyfinLibrary(
 
 async function refreshJellyfinLibrary(token: string): Promise<void> {
   await request(
-    "http://127.0.0.1:8096/Library/Refresh",
+    serviceUrl(8096, "/Library/Refresh"),
     {
       method: "POST",
       headers: {
@@ -1631,13 +1645,13 @@ async function refreshJellyfinLibrary(token: string): Promise<void> {
 
 async function configureJellyfin(secrets: SecretsFile): Promise<JellyfinApiKeys> {
   const publicInfo = await jsonRequest<{ StartupWizardCompleted?: boolean }>(
-    "http://127.0.0.1:8096/System/Info/Public"
+    serviceUrl(8096, "/System/Info/Public")
   );
   const username = secrets.services.jellyfin?.username ?? secrets.admin.username;
   const password = secrets.services.jellyfin?.password ?? secrets.admin.password;
 
   if (!publicInfo.StartupWizardCompleted) {
-    await request("http://127.0.0.1:8096/Startup/Configuration", {
+    await request(serviceUrl(8096, "/Startup/Configuration"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -1650,8 +1664,8 @@ async function configureJellyfin(secrets: SecretsFile): Promise<JellyfinApiKeys>
       })
     });
     // Jellyfin 10.11 initializes the editable startup user from this GET.
-    await request("http://127.0.0.1:8096/Startup/User");
-    await request("http://127.0.0.1:8096/Startup/User", {
+    await request(serviceUrl(8096, "/Startup/User"));
+    await request(serviceUrl(8096, "/Startup/User"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -1661,7 +1675,7 @@ async function configureJellyfin(secrets: SecretsFile): Promise<JellyfinApiKeys>
         Password: password
       })
     });
-    await request("http://127.0.0.1:8096/Startup/RemoteAccess", {
+    await request(serviceUrl(8096, "/Startup/RemoteAccess"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -1671,7 +1685,7 @@ async function configureJellyfin(secrets: SecretsFile): Promise<JellyfinApiKeys>
         EnableAutomaticPortMapping: false
       })
     });
-    await request("http://127.0.0.1:8096/Startup/Complete", { method: "POST" }, [204]);
+    await request(serviceUrl(8096, "/Startup/Complete"), { method: "POST" }, [204]);
   }
 
   const auth = await authenticateJellyfin(secrets);
@@ -1708,7 +1722,7 @@ async function jellyseerrRequest<T>(
   }
 
   return jsonRequest<T>(
-    `http://127.0.0.1:5055${pathName}`,
+    serviceUrl(5055, pathName),
     {
       ...options,
       headers
@@ -1736,7 +1750,7 @@ async function jellyseerrJellyfinLogin(
     body.urlBase = "";
   }
 
-  return fetch("http://127.0.0.1:5055/api/v1/auth/jellyfin", {
+  return fetch(serviceUrl(5055, "/api/v1/auth/jellyfin"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
@@ -1826,7 +1840,7 @@ async function configureJellyseerr(secrets: SecretsFile, jellyfinApiKey: string)
 
     if (!text.includes("No hostname provided")) {
       throw new Error(
-        `http://127.0.0.1:5055/api/v1/auth/jellyfin returned ${response.status}: ${text.slice(0, 240)}`
+        `${serviceUrl(5055, "/api/v1/auth/jellyfin")} returned ${response.status}: ${text.slice(0, 240)}`
       );
     }
 
@@ -1836,7 +1850,7 @@ async function configureJellyseerr(secrets: SecretsFile, jellyfinApiKey: string)
   if (!response.ok) {
     const text = await response.text();
     throw new Error(
-      `http://127.0.0.1:5055/api/v1/auth/jellyfin returned ${response.status}: ${text.slice(0, 240)}`
+      `${serviceUrl(5055, "/api/v1/auth/jellyfin")} returned ${response.status}: ${text.slice(0, 240)}`
     );
   }
 
@@ -1957,7 +1971,7 @@ async function runProvisioning(): Promise<ProvisioningState> {
     await updateStep(state, "bazarr", "running");
     await seedBazarrConfig(secrets);
     await restartServices(["bazarr"]);
-    await waitForHttp("http://127.0.0.1:6767/api/system/status");
+    await waitForHttp(serviceUrl(6767, "/api/system/status"));
     await configureBazarr(secrets);
     await updateStep(
       state,

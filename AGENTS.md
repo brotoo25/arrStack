@@ -42,9 +42,7 @@ Do not bundle media, indexers, trackers, VPN credentials, or sources. Users are 
 Install and run:
 
 ```bash
-npm install
-npm run bootstrap
-npm run dev
+docker compose up -d --build
 ```
 
 Build and validate:
@@ -59,6 +57,14 @@ Compose stack:
 ```bash
 npm run compose:up
 npm run compose:down
+```
+
+Development server:
+
+```bash
+npm install
+npm run bootstrap
+npm run dev
 ```
 
 The dashboard stack actions run Docker Compose against project `arrstack`. Stack lifecycle belongs at the stack level: start, stop, restart, and update the whole stack. Service cards are modules inside the stack: open, credentials, and individual image update.
