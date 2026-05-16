@@ -137,7 +137,7 @@ pre {
   background:
     linear-gradient(135deg, rgba(57, 209, 189, 0.15), rgba(242, 109, 91, 0.08)),
     #202326;
-  padding: 5px 8px 5px 12px;
+  padding: 5px 12px;
   color: var(--text);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
@@ -149,6 +149,31 @@ pre {
     #25292d;
 }
 
+.topbar nav .setup-step-trigger {
+  gap: 8px;
+  min-height: 40px;
+  border: 1px solid rgba(57, 209, 189, 0.28);
+  border-radius: 8px;
+  background: #202326;
+  color: var(--text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.topbar nav .setup-step-trigger:hover {
+  border-color: rgba(57, 209, 189, 0.44);
+  background: #25292d;
+}
+
+.topbar nav .step-trigger-disabled,
+.topbar nav .step-trigger-disabled:hover {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--quiet);
+  opacity: 0.48;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
 .control-center-trigger > span {
   display: grid;
   gap: 2px;
@@ -157,8 +182,7 @@ pre {
 }
 
 .control-center-trigger strong,
-.control-center-trigger small,
-.control-center-trigger em {
+.control-center-trigger small {
   display: block;
   line-height: 1.1;
   letter-spacing: 0;
@@ -172,16 +196,6 @@ pre {
   color: var(--muted);
   font-size: 0.72rem;
   font-weight: 760;
-}
-
-.control-center-trigger em {
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  padding: 6px 8px;
-  color: var(--accent-strong);
-  font-size: 0.72rem;
-  font-style: normal;
-  font-weight: 820;
 }
 
 .topbar-actions {
@@ -1681,10 +1695,7 @@ main {
   margin: 0;
 }
 
-.operations-dialog {
-  width: min(1180px, 100%);
-  max-height: min(900px, calc(100vh - 36px));
-  overflow: auto;
+.operations-center {
   border: 1px solid var(--line);
   border-radius: 8px;
   background:
@@ -1695,7 +1706,6 @@ main {
 
 .operations-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
   align-items: start;
   border-bottom: 1px solid var(--line);
@@ -1739,12 +1749,6 @@ main {
   font-size: 1.35rem;
   line-height: 1.12;
   letter-spacing: 0;
-}
-
-.operations-hero p {
-  margin: 7px 0 0;
-  color: var(--muted);
-  line-height: 1.46;
 }
 
 .operations-metric {
@@ -1855,7 +1859,8 @@ main {
 
 .operations-action-grid button,
 .operations-module-actions button,
-.operations-module-actions a {
+.operations-module-actions a,
+.operations-paths button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1876,7 +1881,8 @@ main {
 
 .operations-action-grid button:hover,
 .operations-module-actions button:hover,
-.operations-module-actions a:hover {
+.operations-module-actions a:hover,
+.operations-paths button:hover {
   border-color: var(--line-strong);
   background: #2a2e32;
 }
@@ -1902,6 +1908,10 @@ main {
 }
 
 .operations-paths div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
   min-width: 0;
   border-radius: 8px;
   background: #17191b;
@@ -1910,6 +1920,7 @@ main {
 
 .operations-paths span {
   display: block;
+  grid-column: 1;
   color: var(--quiet);
   font-size: 0.73rem;
   font-weight: 820;
@@ -1970,7 +1981,8 @@ main {
 }
 
 .operations-module-actions button,
-.operations-module-actions a {
+.operations-module-actions a,
+.operations-paths button {
   width: 34px;
   min-height: 34px;
   padding: 0;
@@ -1984,13 +1996,18 @@ main {
 
 .operations-paths code {
   display: block;
+  grid-column: 1;
   min-width: 0;
-  margin-top: 6px;
   overflow: hidden;
   color: var(--text);
   font-size: 0.82rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.operations-paths button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
 }
 
 .icon-button {
@@ -2079,12 +2096,7 @@ main {
   }
 
   .topbar nav .control-center-trigger {
-    width: 100%;
     justify-content: flex-start;
-  }
-
-  .control-center-trigger em {
-    margin-left: auto;
   }
 
   main {
@@ -2129,10 +2141,6 @@ main {
 
   .onboarding-step {
     min-height: 174px;
-  }
-
-  .operations-dialog {
-    max-height: calc(100vh - 24px);
   }
 
   .operations-header,

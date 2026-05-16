@@ -41,7 +41,6 @@ import {
 
 type RuntimeStatus = "online" | "starting" | "offline" | "blocked" | "unknown";
 type StackAction = "start" | "stop" | "restart" | "update";
-type SecondaryPanel = "operations";
 
 interface ServiceRuntime {
   id: string;
@@ -1392,8 +1391,7 @@ function OperationsMetric({
   );
 }
 
-function OperationsCenterDialog({
-  panel,
+function OperationsCenter({
   bootstrap,
   runtimes,
   setupReady,
@@ -1402,7 +1400,6 @@ function OperationsCenterDialog({
   overview,
   runtimeById,
   access,
-  onClose,
   onBootstrap,
   onStackAction,
   onUpdateModule,
@@ -1410,7 +1407,6 @@ function OperationsCenterDialog({
   onCopyValue,
   onOpenJellyseerr
 }: {
-  panel?: SecondaryPanel;
   bootstrap?: BootstrapState;
   runtimes: ServiceRuntime[];
   setupReady: boolean;
@@ -1419,7 +1415,6 @@ function OperationsCenterDialog({
   overview?: MediaOverview;
   runtimeById: Map<string, ServiceRuntime>;
   access?: AccessState;
-  onClose: () => void;
   onBootstrap: () => void;
   onStackAction: (action: Exclude<StackAction, "start">) => void;
   onUpdateModule: (serviceId: string) => void;
@@ -1427,10 +1422,6 @@ function OperationsCenterDialog({
   onCopyValue: (value: string, message: string) => void;
   onOpenJellyseerr: () => void;
 }) {
-  if (!panel) {
-    return null;
-  }
-
   const online = runtimes.filter((service) => service.status === "online").length;
   const blocked = runtimes.filter((service) => service.status === "blocked").length;
   const readinessReady = overview?.readiness.filter((item) => item.state === "ready").length ?? 0;
@@ -1439,254 +1430,190 @@ function OperationsCenterDialog({
   const provisionState: ProvisioningState = provisioning ?? { status: "idle", steps: [] };
   const credentials = access?.jellyseerr;
   const requestReady = Boolean(credentials && runtimeById.get("jellyseerr")?.status === "online");
+  const pathItems = [
+    { label: "Environment", value: bootstrap?.envPath ?? ".arrstack/arrstack.env" },
+    { label: "Secrets", value: bootstrap?.secretsPath ?? ".arrstack/secrets.json" },
+    { label: "Media root", value: bootstrap?.mediaPath ?? "data/media" }
+  ];
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        className="operations-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="operations-dialog-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="operations-header">
+    <section id="operations" className="operations-center" aria-labelledby="operations-title">
+      <header className="operations-header">
+        <div>
+          <span className="eyebrow">ArrStack</span>
+          <h2 id="operations-title">Operations center</h2>
+          <p>One place to start the stack, scan service health, open modules, and get generated access.</p>
+        </div>
+      </header>
+
+      <div className="operations-shell">
+        <section className="operations-hero" aria-label="Stack summary">
           <div>
-            <span className="eyebrow">ArrStack</span>
-            <h2 id="operations-dialog-title">Operations center</h2>
-            <p>One place to start the stack, scan service health, open modules, and get generated access.</p>
+            <span className="eyebrow">Local control plane</span>
+            <h3>{bootstrap?.stackId ?? "Unclaimed local stack"}</h3>
           </div>
-          <button type="button" title="Close" className="icon-button" onClick={onClose}>
-            <X size={17} />
-          </button>
-        </header>
+          <OperationsMetric
+            icon={<Activity size={18} />}
+            label="Services online"
+            value={`${online}/${SERVICE_CATALOG.length}`}
+            detail={blocked > 0 ? `${blocked} blocked` : "Live status"}
+          />
+          <OperationsMetric
+            icon={<Radar size={18} />}
+            label="Readiness"
+            value={`${readinessReady}/${readinessTotal || "-"}`}
+            detail={provisionState.status === "running" ? "Configuring" : "Checks"}
+          />
+        </section>
 
-        <div className="operations-shell">
-          <section className="operations-hero" aria-label="Stack summary">
-            <div>
-              <span className="eyebrow">Local control plane</span>
-              <h3>{bootstrap?.stackId ?? "Unclaimed local stack"}</h3>
-              <p>
-                {setupReady
-                  ? "The stack can be started, updated, inspected, and opened from this workspace."
-                  : "Save a WireGuard config before stack lifecycle actions unlock."}
-              </p>
-            </div>
-            <OperationsMetric
-              icon={<Activity size={18} />}
-              label="Services online"
-              value={`${online}/${SERVICE_CATALOG.length}`}
-              detail={blocked > 0 ? `${blocked} blocked` : "Live status"}
-            />
-            <OperationsMetric
-              icon={<Radar size={18} />}
-              label="Readiness"
-              value={`${readinessReady}/${readinessTotal || "-"}`}
-              detail={provisionState.status === "running" ? "Configuring" : "Checks"}
-            />
-          </section>
-
-          <section className="operations-grid">
-            <article className="operations-card operations-control">
-              <div className="operations-card-heading">
-                <span className="operations-card-icon">
-                  <Boxes size={18} />
-                </span>
-                <div>
-                  <span className="eyebrow">Stack lifecycle</span>
-                  <h3>{loading ? "Working on the stack" : stackOnline ? "Stack is active" : "Stack is idle"}</h3>
-                </div>
-              </div>
-              <p>
-                {setupReady
-                  ? "Start provisioning, recreate images, or stop every container as one compose stack."
-                  : "VPN setup is the only prerequisite for stack actions."}
-              </p>
-              <div className="operations-action-grid">
-                <button
-                  type="button"
-                  className="primary-action"
-                  onClick={onBootstrap}
-                  disabled={loading || !setupReady}
-                >
-                  {loading ? <LoaderCircle size={17} className="spin" /> : <Play size={17} />}
-                  {loading ? "Configuring" : setupReady ? "Start & configure" : "Needs VPN"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onStackAction("restart")}
-                  disabled={loading || !setupReady || !stackOnline}
-                >
-                  <RotateCcw size={16} />
-                  Restart
-                </button>
-                <button type="button" onClick={() => onStackAction("update")} disabled={loading || !setupReady}>
-                  <RefreshCw size={16} />
-                  Update
-                </button>
-                <button type="button" onClick={() => onStackAction("stop")} disabled={loading || !stackOnline}>
-                  <Square size={14} />
-                  Stop
-                </button>
-              </div>
-            </article>
-
-            <article className="operations-card operations-access">
-              <div className="operations-card-heading">
-                <span className="operations-card-icon warm">
-                  <LogIn size={18} />
-                </span>
-                <div>
-                  <span className="eyebrow">Request access</span>
-                  <h3>{requestReady ? "Jellyseerr is ready" : "Jellyseerr access"}</h3>
-                </div>
-              </div>
-              {credentials ? (
-                <>
-                  <div className="operations-login">
-                    <span>Login with {credentials.loginProvider}</span>
-                    <CopyValueRow
-                      label="Username"
-                      value={credentials.username}
-                      onCopy={() => onCopyValue(credentials.username, "Jellyseerr username copied.")}
-                    />
-                    <CopyValueRow
-                      label="Password"
-                      value={credentials.password}
-                      secret
-                      onCopy={() => onCopyValue(credentials.password, "Jellyseerr password copied.")}
-                    />
-                  </div>
-                  <div className="operations-action-grid compact">
-                    <button type="button" className="primary-action" onClick={onOpenJellyseerr}>
-                      <ExternalLink size={16} />
-                      Open Jellyseerr
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <p>Generated sign-in appears here after ArrStack provisions Jellyseerr.</p>
-              )}
-            </article>
-          </section>
-
-          <section className="operations-card operations-modules" aria-label="Service modules">
+        <section className="operations-grid">
+          <article className="operations-card operations-control">
             <div className="operations-card-heading">
               <span className="operations-card-icon">
-                <Server size={18} />
+                <Boxes size={18} />
               </span>
               <div>
-                <span className="eyebrow">Modules</span>
-                <h3>Independently upgradeable apps</h3>
+                <span className="eyebrow">Stack lifecycle</span>
+                <h3>{loading ? "Working on the stack" : stackOnline ? "Stack is active" : "Stack is idle"}</h3>
               </div>
             </div>
-            <div className="operations-module-grid">
-              {SERVICE_CATALOG.map((service) => {
-                const runtime = runtimeById.get(service.id);
-
-                return (
-                  <article key={service.id} className="operations-module">
-                    <span className="operations-module-accent" style={{ background: service.accent }} />
-                    <div>
-                      <strong>{service.name}</strong>
-                      <small>{getCategoryLabel(service.category)}</small>
-                    </div>
-                    <StatusPill status={runtime?.status ?? "unknown"} />
-                    <div className="operations-module-actions">
-                      <button
-                        type="button"
-                        title={`Update only ${service.name}`}
-                        onClick={() => onUpdateModule(service.id)}
-                      >
-                        <RefreshCw size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        title={`Show ${service.name} credentials`}
-                        onClick={() => onOpenCredentials(service.id)}
-                      >
-                        <KeyRound size={15} />
-                      </button>
-                      <a href={runtime?.localUrl ?? getLocalServiceUrl(service)} target="_blank" rel="noreferrer">
-                        <ExternalLink size={15} />
-                      </a>
-                    </div>
-                  </article>
-                );
-              })}
+            <p>
+              {setupReady
+                ? "Start provisioning, recreate images, or stop every container as one compose stack."
+                : "VPN setup is the only prerequisite for stack actions."}
+            </p>
+            <div className="operations-action-grid">
+              <button
+                type="button"
+                className="primary-action"
+                onClick={onBootstrap}
+                disabled={loading || !setupReady}
+              >
+                {loading ? <LoaderCircle size={17} className="spin" /> : <Play size={17} />}
+                {loading ? "Configuring" : setupReady ? "Start & configure" : "Needs VPN"}
+              </button>
+              <button
+                type="button"
+                onClick={() => onStackAction("restart")}
+                disabled={loading || !setupReady || !stackOnline}
+              >
+                <RotateCcw size={16} />
+                Restart
+              </button>
+              <button type="button" onClick={() => onStackAction("update")} disabled={loading || !setupReady}>
+                <RefreshCw size={16} />
+                Update
+              </button>
+              <button type="button" onClick={() => onStackAction("stop")} disabled={loading || !stackOnline}>
+                <Square size={14} />
+                Stop
+              </button>
             </div>
-          </section>
+          </article>
 
-          <section className="operations-paths" aria-label="Generated files">
+          <article className="operations-card operations-access">
+            <div className="operations-card-heading">
+              <span className="operations-card-icon warm">
+                <LogIn size={18} />
+              </span>
+              <div>
+                <span className="eyebrow">Request access</span>
+                <h3>{requestReady ? "Jellyseerr is ready" : "Jellyseerr access"}</h3>
+              </div>
+            </div>
+            {credentials ? (
+              <>
+                <div className="operations-login">
+                  <span>Login with {credentials.loginProvider}</span>
+                  <CopyValueRow
+                    label="Username"
+                    value={credentials.username}
+                    onCopy={() => onCopyValue(credentials.username, "Jellyseerr username copied.")}
+                  />
+                  <CopyValueRow
+                    label="Password"
+                    value={credentials.password}
+                    secret
+                    onCopy={() => onCopyValue(credentials.password, "Jellyseerr password copied.")}
+                  />
+                </div>
+                <div className="operations-action-grid compact">
+                  <button type="button" className="primary-action" onClick={onOpenJellyseerr}>
+                    <ExternalLink size={16} />
+                    Open Jellyseerr
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p>Generated sign-in appears here after ArrStack provisions Jellyseerr.</p>
+            )}
+          </article>
+        </section>
+
+        <section className="operations-card operations-modules" aria-label="Service modules">
+          <div className="operations-card-heading">
+            <span className="operations-card-icon">
+              <Server size={18} />
+            </span>
             <div>
-              <span>Environment</span>
-              <code>{bootstrap?.envPath ?? ".arrstack/arrstack.env"}</code>
+              <span className="eyebrow">Modules</span>
+              <h3>Independently upgradeable apps</h3>
             </div>
-            <div>
-              <span>Secrets</span>
-              <code>{bootstrap?.secretsPath ?? ".arrstack/secrets.json"}</code>
-            </div>
-            <div>
-              <span>Media root</span>
-              <code>{bootstrap?.mediaPath ?? "data/media"}</code>
-            </div>
-          </section>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function CredentialPanel({
-  access,
-  onCopyValue,
-  onOpenJellyseerr
-}: {
-  access?: AccessState;
-  onCopyValue: (value: string, message: string) => void;
-  onOpenJellyseerr: () => void;
-}) {
-  const credentials = access?.jellyseerr;
-
-  return (
-    <section className="credential-panel stage-access-panel" aria-label="Jellyseerr request access">
-      <div className="section-heading compact">
-        <div>
-          <span className="eyebrow">Stage 3</span>
-          <h2>Open Jellyseerr</h2>
-        </div>
-        {credentials ? (
-          <button type="button" className="primary-action" onClick={onOpenJellyseerr}>
-            <ExternalLink size={16} />
-            Open Jellyseerr
-          </button>
-        ) : null}
-      </div>
-
-      {credentials ? (
-        <div className="credential-login-card">
-          <div>
-            <span className="eyebrow">Jellyfin credentials</span>
-            <h3>Login with {credentials.loginProvider}</h3>
-            <p>Use this generated Jellyfin login in Jellyseerr to request movies.</p>
           </div>
-          <CopyValueRow
-            label="Username"
-            value={credentials.username}
-            onCopy={() => onCopyValue(credentials.username, "Jellyseerr username copied.")}
-          />
-          <CopyValueRow
-            label="Password"
-            value={credentials.password}
-            secret
-            onCopy={() => onCopyValue(credentials.password, "Jellyseerr password copied.")}
-          />
-        </div>
-      ) : (
-        <div className="credential-empty">
-          <CircleDashed size={18} />
-          Generated Jellyfin login details appear here after provisioning completes.
-        </div>
-      )}
+          <div className="operations-module-grid">
+            {SERVICE_CATALOG.map((service) => {
+              const runtime = runtimeById.get(service.id);
+
+              return (
+                <article key={service.id} className="operations-module">
+                  <span className="operations-module-accent" style={{ background: service.accent }} />
+                  <div>
+                    <strong>{service.name}</strong>
+                    <small>{getCategoryLabel(service.category)}</small>
+                  </div>
+                  <StatusPill status={runtime?.status ?? "unknown"} />
+                  <div className="operations-module-actions">
+                    <button
+                      type="button"
+                      title={`Update only ${service.name}`}
+                      onClick={() => onUpdateModule(service.id)}
+                    >
+                      <RefreshCw size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      title={`Show ${service.name} credentials`}
+                      onClick={() => onOpenCredentials(service.id)}
+                    >
+                      <KeyRound size={15} />
+                    </button>
+                    <a href={runtime?.localUrl ?? getLocalServiceUrl(service)} target="_blank" rel="noreferrer">
+                      <ExternalLink size={15} />
+                    </a>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="operations-paths" aria-label="Generated files">
+          {pathItems.map((item) => (
+            <div key={item.label}>
+              <span>{item.label}</span>
+              <code>{item.value}</code>
+              <button
+                type="button"
+                aria-label={`Copy ${item.label} path`}
+                title={`Copy ${item.label} path`}
+                onClick={() => onCopyValue(item.value, `${item.label} path copied.`)}
+              >
+                <Clipboard size={15} />
+              </button>
+            </div>
+          ))}
+        </section>
+      </div>
     </section>
   );
 }
@@ -1706,7 +1633,6 @@ export default function App() {
   const [autoKeyAttempted, setAutoKeyAttempted] = useState(false);
   const [setupNotice, setSetupNotice] = useState<string>();
   const [credentialServiceId, setCredentialServiceId] = useState<string>();
-  const [secondaryPanel, setSecondaryPanel] = useState<SecondaryPanel>();
   const [error, setError] = useState<string>();
 
   const runtimeById = useMemo(
@@ -1722,7 +1648,8 @@ export default function App() {
     (service) => service.id === credentialServiceId
   )?.name;
   const onlineCount = runtimes.filter((service) => service.status === "online").length;
-  const blockedCount = runtimes.filter((service) => service.status === "blocked").length;
+  const setupReady = Boolean(setup?.complete);
+  const operationsReady = setupReady && provisioning?.status === "ready";
 
   const refresh = useCallback(async () => {
     setError(undefined);
@@ -1974,6 +1901,11 @@ export default function App() {
   }
 
   function openJellyseerr() {
+    if (operationsReady) {
+      window.history.replaceState(null, "", "#operations");
+      document.getElementById("operations")?.scrollIntoView({ block: "start" });
+    }
+
     window.open(access?.jellyseerr?.localUrl ?? "http://127.0.0.1:5055/", "_blank", "noopener,noreferrer");
   }
 
@@ -1984,13 +1916,33 @@ export default function App() {
           <img src="/arrstack.svg" alt="" />
           <span>ArrStack</span>
         </a>
-        <nav aria-label="Secondary navigation">
-          <a href="#setup">Setup</a>
-          <button
-            type="button"
-            className="control-center-trigger"
-            aria-haspopup="dialog"
-            onClick={() => setSecondaryPanel("operations")}
+        <nav aria-label="ArrStack sections">
+          <a
+            href="#setup"
+            className={`setup-step-trigger ${operationsReady ? "step-trigger-disabled" : "step-trigger-selected"}`}
+            aria-current={operationsReady ? undefined : "page"}
+            aria-disabled={operationsReady}
+            tabIndex={operationsReady ? -1 : undefined}
+            onClick={(event) => {
+              if (operationsReady) {
+                event.preventDefault();
+              }
+            }}
+          >
+            <ShieldCheck size={16} />
+            Setup
+          </a>
+          <a
+            href="#operations"
+            className={`control-center-trigger ${operationsReady ? "step-trigger-selected" : "step-trigger-disabled"}`}
+            aria-current={operationsReady ? "page" : undefined}
+            aria-disabled={!operationsReady}
+            tabIndex={operationsReady ? undefined : -1}
+            onClick={(event) => {
+              if (!operationsReady) {
+                event.preventDefault();
+              }
+            }}
           >
             <Boxes size={16} />
             <span>
@@ -1999,8 +1951,7 @@ export default function App() {
                 {onlineCount}/{SERVICE_CATALOG.length} online
               </small>
             </span>
-            <em>{blockedCount > 0 ? `${blockedCount} blocked` : access?.jellyseerr ? "Access ready" : "Access pending"}</em>
-          </button>
+          </a>
         </nav>
         <div className="topbar-actions">
           <button type="button" title="Refresh status" onClick={() => void refresh()}>
@@ -2025,66 +1976,57 @@ export default function App() {
           </div>
         ) : null}
 
-        <OnboardingFlow
-          setupReady={Boolean(setup?.complete)}
-          provisioning={provisioning}
-          jellyseerrOnline={jellyseerrOnline}
-          access={access}
-          loading={loading}
-        />
-
-        {setup?.complete ? (
-          provisioning?.status === "ready" ? (
-            <CredentialPanel
-              access={access}
-              onCopyValue={(value, message) => void copyValue(value, message)}
-              onOpenJellyseerr={openJellyseerr}
-            />
-          ) : (
-            <InstallProgressDock
+        {operationsReady ? (
+          <OperationsCenter
+            bootstrap={bootstrap}
+            runtimes={runtimes}
+            setupReady={setupReady}
+            loading={loading}
+            provisioning={provisioning}
+            overview={overview}
+            runtimeById={runtimeById}
+            access={access}
+            onBootstrap={() => void bootstrapStack()}
+            onStackAction={(action) => void runStackAction(action)}
+            onUpdateModule={(serviceId) => void updateModule(serviceId)}
+            onOpenCredentials={setCredentialServiceId}
+            onCopyValue={(value, message) => void copyValue(value, message)}
+            onOpenJellyseerr={openJellyseerr}
+          />
+        ) : (
+          <div id="setup">
+            <OnboardingFlow
+              setupReady={setupReady}
               provisioning={provisioning}
-              runtimes={runtimes}
+              jellyseerrOnline={jellyseerrOnline}
               access={access}
               loading={loading}
-              onBootstrap={() => void bootstrapStack()}
             />
-          )
-        ) : null}
 
-        {!setup?.complete ? (
-          <div id="setup">
-            <SetupWizard
-              setup={setup}
-              loading={setupLoading}
-              generatingKeys={keygenLoading}
-              notice={setupNotice}
-              onGenerateKeys={() => void generateKeys()}
-              onCopyClientPublicKey={() => void copyClientPublicKey()}
-              onSaveConfig={saveImportedWireGuardConfig}
-            />
+            {setupReady ? (
+              <InstallProgressDock
+                provisioning={provisioning}
+                runtimes={runtimes}
+                access={access}
+                loading={loading}
+                onBootstrap={() => void bootstrapStack()}
+              />
+            ) : (
+              <SetupWizard
+                setup={setup}
+                loading={setupLoading}
+                generatingKeys={keygenLoading}
+                notice={setupNotice}
+                onGenerateKeys={() => void generateKeys()}
+                onCopyClientPublicKey={() => void copyClientPublicKey()}
+                onSaveConfig={saveImportedWireGuardConfig}
+              />
+            )}
           </div>
-        ) : null}
+        )}
 
       </main>
 
-      <OperationsCenterDialog
-        panel={secondaryPanel}
-        bootstrap={bootstrap}
-        runtimes={runtimes}
-        setupReady={Boolean(setup?.complete)}
-        loading={loading}
-        provisioning={provisioning}
-        overview={overview}
-        runtimeById={runtimeById}
-        access={access}
-        onClose={() => setSecondaryPanel(undefined)}
-        onBootstrap={() => void bootstrapStack()}
-        onStackAction={(action) => void runStackAction(action)}
-        onUpdateModule={(serviceId) => void updateModule(serviceId)}
-        onOpenCredentials={setCredentialServiceId}
-        onCopyValue={(value, message) => void copyValue(value, message)}
-        onOpenJellyseerr={openJellyseerr}
-      />
       <CredentialDialog
         service={selectedCredentialService}
         fallbackName={selectedCredentialFallback}
