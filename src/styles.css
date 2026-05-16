@@ -207,14 +207,10 @@ pre {
 
 .topbar button,
 .primary-action,
-.stack-actions button,
-.service-actions button,
-.service-actions a,
 .step-link,
 .copy-value-row button,
 .setup-secret-status button,
 .provider-actions a,
-.source-warning a,
 .service-credential-card header a,
 .copy-all-credentials {
   display: inline-flex;
@@ -228,14 +224,10 @@ pre {
 }
 
 .topbar button,
-.stack-actions button,
-.service-actions button,
-.service-actions a,
 .step-link,
 .copy-value-row button,
 .setup-secret-status button,
 .provider-actions a,
-.source-warning a,
 .service-credential-card header a,
 .copy-all-credentials {
   border: 1px solid var(--line);
@@ -245,14 +237,10 @@ pre {
 }
 
 .topbar button:hover,
-.stack-actions button:hover,
-.service-actions button:hover,
-.service-actions a:hover,
 .step-link:hover,
 .copy-value-row button:hover,
 .setup-secret-status button:hover,
 .provider-actions a:hover,
-.source-warning a:hover,
 .service-credential-card header a:hover,
 .copy-all-credentials:hover {
   border-color: var(--line-strong);
@@ -433,13 +421,10 @@ main {
   background: var(--accent-strong);
 }
 
-.primary-action:disabled,
-.stack-actions button:disabled,
-.service-actions button:disabled {
+.primary-action:disabled {
   opacity: 0.48;
 }
 
-.login-provider,
 .copy-value-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -452,23 +437,12 @@ main {
   padding: 11px;
 }
 
-.login-provider {
-  grid-template-columns: minmax(0, 1fr);
-  align-content: center;
-}
-
-.login-provider span,
 .copy-value-row span {
   display: block;
   color: var(--quiet);
   font-size: 0.72rem;
   font-weight: 820;
   text-transform: uppercase;
-}
-
-.login-provider strong {
-  display: block;
-  margin-top: 3px;
 }
 
 .copy-value-row code {
@@ -494,47 +468,6 @@ main {
 
 .copy-value-row button:not(.icon-value-button) {
   grid-column: 3;
-}
-
-.health-dock {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) repeat(3, minmax(110px, auto)) auto;
-  align-items: center;
-  gap: 10px;
-  margin: 18px 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(25, 27, 29, 0.72);
-  padding: 12px;
-}
-
-.health-dock > div,
-.health-dock a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 42px;
-  border-radius: 8px;
-  background: #202326;
-  padding: 0 12px;
-}
-
-.health-dock span {
-  color: var(--quiet);
-  font-size: 0.78rem;
-  font-weight: 820;
-  text-transform: uppercase;
-}
-
-.health-dock strong {
-  font-size: 1rem;
-}
-
-.health-dock a {
-  border: 1px solid var(--line);
-  color: var(--text);
-  font-weight: 780;
 }
 
 .install-dock {
@@ -698,114 +631,17 @@ main {
   color: #ffafa5;
 }
 
-.section-heading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 14px;
-}
-
-.section-heading.compact {
-  margin-bottom: 18px;
-}
-
-.section-heading h2,
-.setup-panel h2,
-.workflow-section h2,
-.credential-panel h2 {
+.setup-panel h2 {
   margin: 5px 0 0;
   font-size: 1.45rem;
   line-height: 1.12;
   letter-spacing: 0;
 }
 
-.summary-grid {
-  display: grid;
-  grid-template-columns: minmax(280px, 1.25fr) repeat(3, minmax(150px, 0.75fr));
-  gap: 12px;
-}
-
-.summary-panel,
-.metric-panel,
-.setup-panel,
-.workflow-section,
-.credential-panel,
-.service-card,
-.lane,
-.provisioning-panel {
+.setup-panel {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel-raised);
-}
-
-.summary-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-height: 178px;
-  padding: 18px;
-}
-
-.primary-panel {
-  background: #202326;
-}
-
-.panel-heading {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--muted);
-  font-weight: 780;
-}
-
-.panel-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  background: rgba(57, 209, 189, 0.13);
-  color: var(--accent);
-}
-
-.summary-panel strong {
-  font-size: 1.6rem;
-  letter-spacing: 0;
-}
-
-.summary-panel p {
-  max-width: 640px;
-  margin: 0;
-  color: var(--muted);
-  line-height: 1.46;
-}
-
-.stack-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.metric-panel {
-  display: grid;
-  align-content: space-between;
-  min-height: 178px;
-  padding: 18px;
-}
-
-.metric-panel svg {
-  color: var(--accent);
-}
-
-.metric-panel span {
-  color: var(--muted);
-  font-weight: 760;
-}
-
-.metric-panel strong {
-  font-size: 1.85rem;
-  letter-spacing: 0;
 }
 
 .setup-panel {
@@ -1106,48 +942,6 @@ main {
   outline: 3px solid rgba(57, 209, 189, 0.15);
 }
 
-.missing-list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.missing-list span,
-.setup-footer span {
-  color: var(--quiet);
-  font-size: 0.85rem;
-  font-weight: 740;
-}
-
-.missing-list strong {
-  border-radius: 999px;
-  background: rgba(219, 166, 66, 0.16);
-  padding: 7px 10px;
-  color: #e7c273;
-  font-size: 0.82rem;
-}
-
-.setup-footer {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  justify-content: space-between;
-  margin-top: 16px;
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
-}
-
-.setup-footer code {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 0.82rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .setup-notice {
   margin-top: 14px;
   border-radius: 8px;
@@ -1156,78 +950,6 @@ main {
   color: #92eeb2;
   font-size: 0.9rem;
   font-weight: 740;
-}
-
-.workflow-section,
-.credential-panel,
-.provisioning-panel {
-  padding: 20px;
-}
-
-.provisioning-ready {
-  border-color: rgba(93, 209, 137, 0.44);
-}
-
-.provisioning-running {
-  border-color: rgba(57, 209, 189, 0.44);
-}
-
-.provisioning-failed {
-  border-color: rgba(255, 125, 110, 0.58);
-}
-
-.provisioning-panel .section-heading strong {
-  color: var(--muted);
-  font-size: 1rem;
-}
-
-.provisioning-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-  border-radius: 8px;
-  background: rgba(255, 125, 110, 0.14);
-  padding: 10px 12px;
-  color: #ffafa5;
-  font-weight: 720;
-}
-
-.provisioning-steps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(180px, 1fr));
-  gap: 10px;
-}
-
-.provisioning-step {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 9px;
-  min-height: 72px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #1d2023;
-  padding: 12px;
-}
-
-.provisioning-step svg {
-  margin-top: 2px;
-}
-
-.provisioning-step strong,
-.provisioning-step span {
-  display: block;
-}
-
-.provisioning-step strong {
-  font-size: 0.9rem;
-}
-
-.provisioning-step span {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 0.8rem;
-  line-height: 1.35;
 }
 
 .step-configured,
@@ -1257,267 +979,6 @@ main {
 
 .step-failed svg {
   color: var(--danger);
-}
-
-.readiness-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 18px;
-}
-
-.readiness {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 34px;
-  border-radius: 999px;
-  padding: 0 12px;
-  font-size: 0.88rem;
-  font-weight: 760;
-}
-
-.readiness-ready {
-  background: rgba(93, 209, 137, 0.16);
-  color: #86e8aa;
-}
-
-.readiness-waiting {
-  background: rgba(219, 166, 66, 0.16);
-  color: #e7c273;
-}
-
-.readiness-blocked {
-  background: rgba(255, 125, 110, 0.16);
-  color: #ffafa5;
-}
-
-.source-warning {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  margin: -4px 0 18px;
-  border: 1px solid rgba(219, 166, 66, 0.42);
-  border-radius: 8px;
-  background: rgba(219, 166, 66, 0.12);
-  padding: 12px;
-  color: #e7c273;
-}
-
-.source-warning strong,
-.source-warning p {
-  display: block;
-}
-
-.source-warning p {
-  margin: 3px 0 0;
-  color: #e1c078;
-  font-size: 0.9rem;
-  line-height: 1.4;
-}
-
-.source-warning a {
-  min-height: 36px;
-  padding: 0 11px;
-  font-size: 0.86rem;
-}
-
-.lane-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(180px, 1fr));
-  gap: 12px;
-}
-
-.lane {
-  min-height: 142px;
-  padding: 16px;
-}
-
-.lane h3 {
-  margin: 0 0 12px;
-  font-size: 1rem;
-}
-
-.lane-services {
-  display: grid;
-  gap: 10px;
-}
-
-.lane-service {
-  display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px;
-  min-height: 30px;
-  font-size: 0.9rem;
-  font-weight: 680;
-}
-
-.lane-service > span:first-child {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-}
-
-.services-section {
-  margin-bottom: 0;
-}
-
-.services-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(250px, 1fr));
-  gap: 12px;
-}
-
-.service-card {
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  min-height: 292px;
-  padding: 16px;
-}
-
-.service-card-header {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 12px;
-}
-
-.service-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 18%, #111314);
-  color: color-mix(in srgb, var(--accent) 78%, #ffffff);
-}
-
-.service-name-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.service-card h3 {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 1.02rem;
-}
-
-.service-card-header p,
-.service-description {
-  margin: 0;
-  color: var(--muted);
-}
-
-.service-card-header p {
-  margin-top: 4px;
-  font-size: 0.92rem;
-}
-
-.service-description {
-  margin-top: 14px;
-  line-height: 1.46;
-}
-
-.service-meta {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 14px 0;
-}
-
-.service-meta div {
-  min-width: 0;
-  border-radius: 8px;
-  background: #17191b;
-  padding: 10px;
-}
-
-.service-meta dt {
-  color: var(--quiet);
-  font-size: 0.72rem;
-  font-weight: 820;
-  text-transform: uppercase;
-}
-
-.service-meta dd {
-  margin: 4px 0 0;
-  overflow-wrap: anywhere;
-  font-size: 0.88rem;
-  font-weight: 760;
-}
-
-.service-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.service-actions button,
-.service-actions a {
-  padding: 0 10px;
-  font-size: 0.85rem;
-}
-
-.stage-access-panel {
-  display: grid;
-  gap: 14px;
-  margin: 18px 0;
-  border-color: rgba(93, 209, 137, 0.42);
-  background:
-    linear-gradient(135deg, rgba(93, 209, 137, 0.13), rgba(57, 209, 189, 0.07)),
-    #1d2023;
-}
-
-.stage-access-panel .section-heading {
-  align-items: center;
-  margin-bottom: 0;
-}
-
-.stage-access-panel .section-heading .primary-action {
-  min-width: 180px;
-}
-
-.credential-login-card {
-  display: grid;
-  grid-template-columns: minmax(220px, 0.8fr) minmax(220px, 1fr) minmax(220px, 1fr);
-  gap: 10px;
-  border: 1px solid rgba(93, 209, 137, 0.32);
-  border-radius: 8px;
-  background: rgba(38, 65, 49, 0.32);
-  padding: 14px;
-}
-
-.credential-login-card h3 {
-  margin: 4px 0 0;
-  font-size: 1.05rem;
-}
-
-.credential-login-card p {
-  max-width: 320px;
-  margin: 6px 0 0;
-  color: var(--muted);
-  line-height: 1.42;
-}
-
-.credential-empty {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(16, 17, 18, 0.38);
-  padding: 14px;
-  color: var(--muted);
-  font-weight: 760;
-}
-
-.credential-empty svg {
-  color: var(--accent);
 }
 
 .service-credential-card {
@@ -1554,47 +1015,6 @@ main {
   padding: 12px;
   color: var(--muted);
   font-weight: 700;
-}
-
-.path-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.path-grid div,
-.secret-row {
-  min-width: 0;
-  border-radius: 8px;
-  background: #17191b;
-  padding: 12px;
-}
-
-.path-grid span,
-.secret-row span {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--quiet);
-  font-size: 0.75rem;
-  font-weight: 820;
-  text-transform: uppercase;
-}
-
-.path-grid code,
-.secret-row code {
-  display: block;
-  overflow: hidden;
-  color: var(--text);
-  font-size: 0.82rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.secret-list {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(180px, 1fr));
-  gap: 10px;
-  margin-top: 10px;
 }
 
 .error-banner,
@@ -1655,44 +1075,6 @@ main {
   font-size: 1.35rem;
   line-height: 1.1;
   letter-spacing: 0;
-}
-
-.secondary-dialog {
-  width: min(1120px, 100%);
-  max-height: min(860px, calc(100vh - 36px));
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  padding: 18px;
-  box-shadow: var(--shadow);
-}
-
-.secondary-dialog > header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.secondary-dialog h2 {
-  margin: 4px 0 0;
-  font-size: 1.45rem;
-  line-height: 1.1;
-  letter-spacing: 0;
-}
-
-.secondary-dialog-content {
-  display: grid;
-  gap: 16px;
-}
-
-.secondary-dialog-content .summary-grid,
-.secondary-dialog-content .provisioning-panel,
-.secondary-dialog-content .workflow-section,
-.secondary-dialog-content .credential-panel {
-  margin: 0;
 }
 
 .operations-center {
@@ -2043,18 +1425,7 @@ main {
   }
 
   .etcher-flow,
-  .summary-grid,
-  .provider-grid,
-  .services-grid,
-  .credential-login-card,
-  .provisioning-steps,
-  .lane-grid,
-  .path-grid,
-  .secret-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .health-dock {
+  .provider-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -2116,22 +1487,12 @@ main {
   .setup-intro,
   .setup-secret-status,
   .config-file-drop,
-  .source-warning,
   .install-dock-header {
     grid-template-columns: 1fr;
   }
 
   .etcher-flow,
-  .summary-grid,
-  .provider-grid,
-  .services-grid,
-  .credential-login-card,
-  .provisioning-steps,
-  .lane-grid,
-  .path-grid,
-  .secret-list,
-  .service-meta,
-  .health-dock {
+  .provider-grid {
     grid-template-columns: 1fr;
   }
 
@@ -2164,32 +1525,10 @@ main {
     justify-self: start;
   }
 
-  .section-heading {
-    display: grid;
-  }
-
   .setup-secret-status button,
   .config-file-drop button,
   .install-dock-header button,
   .setup-secret-status > .spin {
     justify-self: start;
-  }
-
-  .lane-service {
-    grid-template-columns: 10px minmax(0, 1fr);
-    align-items: flex-start;
-  }
-
-  .lane-service .status-pill {
-    grid-column: 2;
-    width: fit-content;
-  }
-
-  .service-name-row {
-    align-items: flex-start;
-  }
-
-  .service-actions {
-    grid-template-columns: 1fr;
   }
 }

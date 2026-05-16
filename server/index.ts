@@ -1169,24 +1169,6 @@ app.get("/api/media/overview", async (_request, response, next) => {
           label: "Download boundary",
           state: online.has("gluetun") && online.has("qbittorrent") ? "ready" : "waiting"
         }
-      ],
-      lanes: [
-        {
-          label: "Discover",
-          services: ["jellyseerr", "prowlarr", "flaresolverr"]
-        },
-        {
-          label: "Organize",
-          services: ["sonarr", "radarr", "bazarr"]
-        },
-        {
-          label: "Acquire",
-          services: ["gluetun", "qbittorrent"]
-        },
-        {
-          label: "Watch",
-          services: ["jellyfin"]
-        }
       ]
     });
   } catch (error) {

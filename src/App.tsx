@@ -1,19 +1,16 @@
 import {
   Activity,
   Boxes,
-  Captions,
   CheckCircle2,
   CircleAlert,
   CircleDashed,
   Clipboard,
-  Download,
   Eye,
   EyeOff,
   ExternalLink,
   FileKey2,
   Film,
   KeyRound,
-  Library,
   LogIn,
   LoaderCircle,
   Play,
@@ -21,12 +18,10 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
-  Search,
   Server,
   ShieldCheck,
   Square,
   Upload,
-  Wand2,
   X
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -34,9 +29,7 @@ import { api } from "./lib/api";
 import {
   SERVICE_CATALOG,
   getCategoryLabel,
-  getLocalServiceUrl,
-  type ServiceCategory,
-  type StackService
+  getLocalServiceUrl
 } from "./lib/catalog";
 
 type RuntimeStatus = "online" | "starting" | "offline" | "blocked" | "unknown";
@@ -77,10 +70,6 @@ interface MediaOverview {
     label: string;
     state: "ready" | "waiting" | "blocked";
     message?: string;
-  }>;
-  lanes: Array<{
-    label: string;
-    services: string[];
   }>;
 }
 
@@ -258,16 +247,6 @@ const vpnProviderShortcuts: VpnProviderShortcut[] = [
   }
 ];
 
-const categoryIcons: Record<ServiceCategory, typeof Server> = {
-  automation: Wand2,
-  download: Download,
-  indexing: Search,
-  library: Library,
-  network: ShieldCheck,
-  request: Film,
-  subtitles: Captions
-};
-
 const statusLabels: Record<RuntimeStatus, string> = {
   blocked: "Blocked",
   offline: "Offline",
@@ -305,185 +284,6 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-function ServiceIcon({ service }: { service: StackService }) {
-  const Icon = categoryIcons[service.category] ?? Server;
-
-  return (
-    <span className="service-icon" style={{ "--accent": service.accent } as React.CSSProperties}>
-      <Icon size={20} />
-    </span>
-  );
-}
-
-function ServiceCard({
-  service,
-  runtime,
-  onUpdateModule,
-  onOpenCredentials
-}: {
-  service: StackService;
-  runtime?: ServiceRuntime;
-  onUpdateModule: (serviceId: string) => void;
-  onOpenCredentials: (serviceId: string) => void;
-}) {
-  const status = runtime?.status ?? "unknown";
-  const credentialSummary = ["sonarr", "radarr", "prowlarr"].includes(service.id)
-    ? "login + api key"
-    : service.credentialStrategy.replace("-", " ");
-
-  return (
-    <article className="service-card">
-      <header className="service-card-header">
-        <ServiceIcon service={service} />
-        <div>
-          <div className="service-name-row">
-            <h3>{service.name}</h3>
-            <StatusPill status={status} />
-          </div>
-          <p>{service.role}</p>
-        </div>
-      </header>
-
-      <p className="service-description">{service.description}</p>
-
-      <dl className="service-meta">
-        <div>
-          <dt>Port</dt>
-          <dd>{service.port}</dd>
-        </div>
-        <div>
-          <dt>Credentials</dt>
-          <dd>{credentialSummary}</dd>
-        </div>
-        <div>
-          <dt>Category</dt>
-          <dd>{getCategoryLabel(service.category)}</dd>
-        </div>
-      </dl>
-
-      <footer className="service-actions">
-        <button
-          type="button"
-          title={`Update only ${service.name}`}
-          onClick={() => onUpdateModule(service.id)}
-        >
-          <RefreshCw size={16} />
-          Update module
-        </button>
-        <button
-          type="button"
-          title={`Show ${service.name} credentials`}
-          onClick={() => onOpenCredentials(service.id)}
-        >
-          <KeyRound size={16} />
-          Credentials
-        </button>
-        <a href={runtime?.localUrl ?? getLocalServiceUrl(service)} target="_blank" rel="noreferrer">
-          <ExternalLink size={16} />
-          Open
-        </a>
-      </footer>
-    </article>
-  );
-}
-
-function StackSummary({
-  bootstrap,
-  runtimes,
-  setupReady,
-  onBootstrap,
-  onStackAction,
-  loading
-}: {
-  bootstrap?: BootstrapState;
-  runtimes: ServiceRuntime[];
-  setupReady: boolean;
-  onBootstrap: () => void;
-  onStackAction: (action: Exclude<StackAction, "start">) => void;
-  loading: boolean;
-}) {
-  const online = runtimes.filter((service) => service.status === "online").length;
-  const blocked = runtimes.filter((service) => service.status === "blocked").length;
-  const stackOnline = online > 0;
-
-  return (
-    <section className="summary-grid">
-      <div className="summary-panel primary-panel">
-        <div className="panel-heading">
-          <span className="panel-icon">
-            <Boxes size={20} />
-          </span>
-          <span>ArrStack Control</span>
-        </div>
-        <strong>{bootstrap?.stackId ?? "Unclaimed local stack"}</strong>
-        <p>
-          {setupReady
-            ? "Start every service, configure app connections, and watch readiness update."
-            : "Save a VPN config before starting the media profile."}
-        </p>
-        <button
-          type="button"
-          className="primary-action"
-          onClick={onBootstrap}
-          disabled={loading || !setupReady}
-        >
-          {loading ? <LoaderCircle size={17} className="spin" /> : <Play size={17} />}
-          {loading ? "Configuring stack" : setupReady ? "Start & configure" : "Save VPN config first"}
-        </button>
-        <div className="stack-actions" aria-label="Stack actions">
-          <button
-            type="button"
-            title="Restart the whole ArrStack Compose stack"
-            onClick={() => onStackAction("restart")}
-            disabled={loading || !setupReady || !stackOnline}
-          >
-            <RotateCcw size={16} />
-            Restart stack
-          </button>
-          <button
-            type="button"
-            title="Pull newer images and recreate the ArrStack stack"
-            onClick={() => onStackAction("update")}
-            disabled={loading || !setupReady}
-          >
-            <RefreshCw size={16} />
-            Update stack
-          </button>
-          <button
-            type="button"
-            title="Stop the whole ArrStack Compose stack"
-            onClick={() => onStackAction("stop")}
-            disabled={loading || !stackOnline}
-          >
-            <Square size={14} />
-            Stop stack
-          </button>
-        </div>
-      </div>
-
-      <div className="metric-panel">
-        <Activity size={20} />
-        <span>Services online</span>
-        <strong>
-          {online}/{SERVICE_CATALOG.length}
-        </strong>
-      </div>
-
-      <div className="metric-panel">
-        <ShieldCheck size={20} />
-        <span>Blocked</span>
-        <strong>{blocked}</strong>
-      </div>
-
-      <div className="metric-panel">
-        <Radar size={20} />
-        <span>Stack start</span>
-        <strong>{setupReady ? "Enabled" : "Waiting"}</strong>
-      </div>
-    </section>
-  );
-}
-
 function provisioningIcon(status: ProvisionStepStatus) {
   if (status === "configured" || status === "skipped") {
     return <CheckCircle2 size={15} />;
@@ -498,55 +298,6 @@ function provisioningIcon(status: ProvisionStepStatus) {
   }
 
   return <CircleDashed size={15} />;
-}
-
-function ProvisioningPanel({ provisioning }: { provisioning?: ProvisioningState }) {
-  const state = provisioning ?? { status: "idle", steps: [] };
-  const completed = state.steps.filter(
-    (step) => step.status === "configured" || step.status === "skipped"
-  ).length;
-  const total = state.steps.length;
-
-  return (
-    <section className={`provisioning-panel provisioning-${state.status}`}>
-      <div className="section-heading compact">
-        <div>
-          <span className="eyebrow">Automatic configuration</span>
-          <h2>
-            {state.status === "ready"
-              ? "Apps are connected"
-              : state.status === "running"
-                ? "Configuring apps"
-                : state.status === "failed"
-                  ? "Configuration needs attention"
-                  : "Ready to configure after start"}
-          </h2>
-        </div>
-        <strong>
-          {completed}/{total || stepsTemplateCount} complete
-        </strong>
-      </div>
-
-      {state.error ? (
-        <div className="provisioning-error">
-          <CircleAlert size={16} />
-          {state.error}
-        </div>
-      ) : null}
-
-      <div className="provisioning-steps">
-        {state.steps.map((step) => (
-          <div key={step.id} className={`provisioning-step step-${step.status}`}>
-            {provisioningIcon(step.status)}
-            <div>
-              <strong>{step.label}</strong>
-              <span>{step.message ?? step.status.replace("-", " ")}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
 }
 
 type StepState = "complete" | "current" | "locked";
@@ -687,40 +438,6 @@ function OnboardingFlow({
           {credentialsReady ? <LogIn size={18} /> : stepIcon(loginStep)}
         </article>
       </div>
-    </section>
-  );
-}
-
-function HealthDock({ overview, runtimes }: { overview?: MediaOverview; runtimes: ServiceRuntime[] }) {
-  const online = runtimes.filter((service) => service.status === "online").length;
-  const blocked = runtimes.filter((service) => service.status === "blocked").length;
-  const ready = overview?.readiness.filter((item) => item.state === "ready").length ?? 0;
-  const total = overview?.readiness.length ?? 0;
-  const jellyseerr = runtimes.find((service) => service.id === "jellyseerr");
-
-  return (
-    <section className="health-dock" aria-label="Stack health checks">
-      <div>
-        <span>Jellyseerr</span>
-        <StatusPill status={jellyseerr?.status ?? "unknown"} />
-      </div>
-      <div>
-        <span>Services</span>
-        <strong>
-          {online}/{SERVICE_CATALOG.length}
-        </strong>
-      </div>
-      <div>
-        <span>Readiness</span>
-        <strong>
-          {ready}/{total || "-"}
-        </strong>
-      </div>
-      <div>
-        <span>Blocked</span>
-        <strong>{blocked}</strong>
-      </div>
-      <a href="#overview">Health details</a>
     </section>
   );
 }
@@ -1172,77 +889,6 @@ function SetupWizard({
       </div>
 
       {notice ? <div className="setup-notice">{notice}</div> : null}
-    </section>
-  );
-}
-
-function MediaWorkflow({ overview, runtimes }: { overview?: MediaOverview; runtimes: ServiceRuntime[] }) {
-  const runtimeById = useMemo(() => new Map(runtimes.map((runtime) => [runtime.id, runtime])), [runtimes]);
-  const blockedReadiness = overview?.readiness.filter((item) => item.state === "blocked" && item.message) ?? [];
-
-  return (
-    <section className="workflow-section">
-      <div className="section-heading">
-        <div>
-          <span className="eyebrow">Unified media flow</span>
-          <h2>Discover, organize, acquire, watch</h2>
-        </div>
-      </div>
-
-      <div className="readiness-strip">
-        {overview?.readiness.map((item) => (
-          <span key={item.id} className={`readiness readiness-${item.state}`} title={item.message}>
-            {item.state === "ready" ? (
-              <CheckCircle2 size={15} />
-            ) : item.state === "blocked" ? (
-              <CircleAlert size={15} />
-            ) : (
-              <CircleDashed size={15} />
-            )}
-            {item.label}
-          </span>
-        ))}
-      </div>
-
-      {blockedReadiness.length > 0 ? (
-        <div className="source-warning">
-          <CircleAlert size={18} />
-          <div>
-            <strong>Search sources need attention</strong>
-            <p>{blockedReadiness.map((item) => item.message).join(" ")}</p>
-          </div>
-          <a href="http://127.0.0.1:9696" target="_blank" rel="noreferrer">
-            <ExternalLink size={15} />
-            Open Prowlarr
-          </a>
-        </div>
-      ) : null}
-
-      <div className="lane-grid">
-        {overview?.lanes.map((lane) => (
-          <article key={lane.label} className="lane">
-            <h3>{lane.label}</h3>
-            <div className="lane-services">
-              {lane.services.map((serviceId) => {
-                const service = SERVICE_CATALOG.find((item) => item.id === serviceId);
-                const runtime = runtimeById.get(serviceId);
-
-                if (!service) {
-                  return null;
-                }
-
-                return (
-                  <span key={serviceId} className="lane-service">
-                    <span style={{ background: service.accent }} />
-                    {service.name}
-                    <StatusPill status={runtime?.status ?? "unknown"} />
-                  </span>
-                );
-              })}
-            </div>
-          </article>
-        ))}
-      </div>
     </section>
   );
 }
@@ -1703,6 +1349,35 @@ export default function App() {
     void generateKeys({ silent: true });
   }, [setup, keygenLoading, autoKeyAttempted]);
 
+  async function runStackRequestWithRefresh(action: StackAction) {
+    let stackActionError: unknown;
+    let stackActionSettled = false;
+    const stackAction = api<unknown>("/api/stack/actions", {
+      method: "POST",
+      body: JSON.stringify({ action })
+    })
+      .then(
+        () => undefined,
+        (requestError) => {
+          stackActionError = requestError;
+        }
+      )
+      .finally(() => {
+        stackActionSettled = true;
+      });
+
+    await refresh();
+    while (!stackActionSettled) {
+      await delay(2500);
+      await refresh();
+    }
+
+    await stackAction;
+    if (stackActionError) {
+      throw stackActionError;
+    }
+  }
+
   async function bootstrapStack() {
     setLoading(true);
     setError(undefined);
@@ -1716,32 +1391,7 @@ export default function App() {
         throw new Error("Save a complete VPN config before starting containers.");
       }
 
-      let stackActionError: unknown;
-      let stackActionSettled = false;
-      const stackAction = api<unknown>("/api/stack/actions", {
-        method: "POST",
-        body: JSON.stringify({ action: "start" })
-      })
-        .then(
-          () => undefined,
-          (requestError) => {
-            stackActionError = requestError;
-          }
-        )
-        .finally(() => {
-          stackActionSettled = true;
-        });
-
-      await refresh();
-      while (!stackActionSettled) {
-        await delay(2500);
-        await refresh();
-      }
-
-      await stackAction;
-      if (stackActionError) {
-        throw stackActionError;
-      }
+      await runStackRequestWithRefresh("start");
 
       for (let attempt = 0; attempt < 12; attempt += 1) {
         await delay(2500);
@@ -1759,33 +1409,7 @@ export default function App() {
     setError(undefined);
 
     try {
-      let stackActionError: unknown;
-      let stackActionSettled = false;
-      const stackAction = api<unknown>("/api/stack/actions", {
-        method: "POST",
-        body: JSON.stringify({ action })
-      })
-        .then(
-          () => undefined,
-          (requestError) => {
-            stackActionError = requestError;
-          }
-        )
-        .finally(() => {
-          stackActionSettled = true;
-        });
-
-      await refresh();
-      while (!stackActionSettled) {
-        await delay(2500);
-        await refresh();
-      }
-
-      await stackAction;
-      if (stackActionError) {
-        throw stackActionError;
-      }
-
+      await runStackRequestWithRefresh(action);
       await refresh();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Stack action failed.");

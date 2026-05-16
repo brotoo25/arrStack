@@ -1,41 +1,119 @@
 # ArrStack
 
-ArrStack is a local web control plane for a single Docker Compose media stack. It aims to feel like one app while keeping Sonarr, Radarr, Prowlarr, qBittorrent, Jellyfin, Jellyseerr, Bazarr, FlareSolverr, and Gluetun as independently upgradeable containers.
+ArrStack is a local web dashboard for running one Docker Compose media stack. It gives you a single control plane for setup, stack lifecycle, health checks, generated credentials, and app handoff while keeping Jellyseerr, Jellyfin, Radarr, Sonarr, Prowlarr, FlareSolverr, Bazarr, qBittorrent, and Gluetun in their own upgradeable containers.
 
-## Development
+ArrStack does not include media, trackers, indexers, VPN credentials, or content sources. Use it only with media and sources you are legally allowed to access.
+
+## Screenshots
+
+![ArrStack operations center](docs/screenshots/arrstack-operations.png)
+
+![ArrStack setup flow](docs/screenshots/arrstack-setup.png)
+
+## What You Need
+
+- Docker Engine or Docker Desktop with Docker Compose v2.
+- Node.js 18, 20, or 22+ with npm.
+- A WireGuard configuration from your VPN provider for Gluetun.
+- Enough local disk space for downloads, media, and app config.
+
+## Quick Start
+
+Install dependencies and create local generated state:
 
 ```bash
 npm install
 npm run bootstrap
+```
+
+Start the ArrStack API and web dashboard:
+
+```bash
 npm run dev
 ```
 
-Open `http://localhost:5173`.
+Open the dashboard printed by Vite, usually:
 
-Use the Setup panel to paste a WireGuard `.conf` from your VPN provider. ArrStack generates local keys when needed, writes the required Gluetun values into `.arrstack/arrstack.env`, and keeps saved private keys out of the browser.
-
-## Docker Profile
-
-Generate local state first:
-
-```bash
-npm run bootstrap
+```text
+http://localhost:5173
 ```
 
-Complete the Setup panel or edit VPN settings in `.arrstack/arrstack.env`, then inspect the compose output:
+If port `5173` is busy, Vite prints the next available localhost URL.
+
+## First Run
+
+1. Open the dashboard.
+2. Import or paste a WireGuard `.conf` from your VPN provider.
+3. Save the VPN config.
+4. Click **Start & configure**.
+
+ArrStack starts the Docker Compose stack and provisions the upstream apps so they work together. It creates generated logins and API keys, configures qBittorrent categories, connects Radarr/Sonarr/Prowlarr/Bazarr/Jellyfin/Jellyseerr, and keeps generated secrets in local ignored files.
+
+## Stack Commands
+
+Validate the Compose file:
 
 ```bash
-npm run compose:config
+npm run compose:config -- --quiet
 ```
 
-Start the stack from the dashboard with **Start & configure**, or from the terminal:
+Start the media stack without using the dashboard:
 
 ```bash
 npm run compose:up
 ```
 
-The dashboard stack actions run Docker Compose against the single `arrstack` project. Service cards are modules inside that stack: they expose credentials, open links, and individual image updates, while start/stop/restart is handled at the stack level. Individual service start/stop/restart API calls remain dry-run unless the API process is started with `ARRSTACK_EXECUTE=1`.
+Stop the media stack:
 
-## Legal Use
+```bash
+npm run compose:down
+```
 
-This project does not provide media content, indexers, trackers, or sources. Use it only with content and sources you are legally allowed to access.
+Build the app:
+
+```bash
+npm run build
+```
+
+Run the built server:
+
+```bash
+npm start
+```
+
+## Local State
+
+ArrStack writes generated files to ignored local folders:
+
+- `.arrstack/arrstack.env`: environment values used by Docker Compose.
+- `.arrstack/secrets.json`: generated app credentials and API keys.
+- `.arrstack/config/`: upstream app config directories.
+- `data/downloads/`: download storage.
+- `data/media/Movies/` and `data/media/TV/`: media folders mounted into the stack.
+
+Do not commit `.arrstack/` or `data/`.
+
+## Service URLs
+
+The dashboard links to each app after the stack is running:
+
+- Jellyseerr: `http://127.0.0.1:5055`
+- Jellyfin: `http://127.0.0.1:8096`
+- Sonarr: `http://127.0.0.1:8989`
+- Radarr: `http://127.0.0.1:7878`
+- Prowlarr: `http://127.0.0.1:9696`
+- qBittorrent: `http://127.0.0.1:8080`
+- Bazarr: `http://127.0.0.1:6767`
+
+Use the dashboard credential dialogs for generated usernames, passwords, and API keys.
+
+## Development Notes
+
+The main frontend lives in `src/App.tsx`. The local API and orchestration code lives in `server/`. The Compose stack is defined in `docker/compose.media.yml` and always uses the Compose project name `arrstack`.
+
+Before opening a pull request, run:
+
+```bash
+npm run build
+npm run compose:config -- --quiet
+```
