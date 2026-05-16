@@ -1438,9 +1438,6 @@ function OperationsCenterDialog({
   const stackOnline = online > 0;
   const provisionState: ProvisioningState = provisioning ?? { status: "idle", steps: [] };
   const credentials = access?.jellyseerr;
-  const credentialServices = access?.services.filter(
-    (service) => service.username || service.password || service.apiKey
-  ).length ?? 0;
   const requestReady = Boolean(credentials && runtimeById.get("jellyseerr")?.status === "online");
 
   return (
@@ -1485,12 +1482,6 @@ function OperationsCenterDialog({
               label="Readiness"
               value={`${readinessReady}/${readinessTotal || "-"}`}
               detail={provisionState.status === "running" ? "Configuring" : "Checks"}
-            />
-            <OperationsMetric
-              icon={<KeyRound size={18} />}
-              label="Generated access"
-              value={credentials ? "Ready" : "Pending"}
-              detail={`${credentialServices} services`}
             />
           </section>
 
