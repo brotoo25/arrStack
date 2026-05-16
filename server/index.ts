@@ -3,7 +3,8 @@ import express from "express";
 import path from "node:path";
 import { z } from "zod";
 import { SERVICE_CATALOG } from "../src/lib/catalog.js";
-import { ensureBootstrapState, getAccessState, getBootstrapState, getSecrets } from "./secrets.js";
+import { ensureBootstrapState, getAccessState, getBootstrapState, getSecrets, requireSecrets } from "./secrets.js";
+import type { SecretsFile } from "./secrets.js";
 import { getServiceRuntimes, runServiceAction, runStackAction } from "./orchestrator.js";
 import { rootDir } from "./paths.js";
 import { getProvisioningState, provisionStack } from "./provisioner.js";
@@ -53,9 +54,23 @@ interface ArchiveSearchResponse {
 }
 
 interface RadarrMovie {
+  id?: number;
   imdbId?: string;
+  monitored?: boolean;
+  movieFile?: unknown;
+  qualityProfileId?: number;
   title?: string;
   year?: number;
+}
+
+interface ArrQualityProfile {
+  id?: number;
+  name?: string;
+}
+
+interface RadarrRepairResult {
+  repairedProfiles: number;
+  searchedMovies: number;
 }
 
 interface BazarrHealthIssue {
@@ -231,22 +246,209 @@ async function torznabAuthorized(request: express.Request): Promise<boolean> {
     .includes(provided);
 }
 
-async function arrJson<T>(port: number, pathName: string, apiKey: string): Promise<T | undefined> {
+async function arrFetch(
+  port: number,
+  pathName: string,
+  apiKey: string,
+  options: RequestInit = {},
+  timeoutMs = 3000
+): Promise<Response | undefined> {
   try {
+    const headers = new Headers(options.headers);
+    headers.set("X-Api-Key", apiKey);
+
+    if (options.body && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+
     const response = await fetch(`http://127.0.0.1:${port}${pathName}`, {
-      headers: {
-        "X-Api-Key": apiKey
-      },
-      signal: AbortSignal.timeout(3000)
+      ...options,
+      headers,
+      signal: options.signal ?? AbortSignal.timeout(timeoutMs)
     });
 
     if (!response.ok) {
       return undefined;
     }
 
+    return response;
+  } catch {
+    return undefined;
+  }
+}
+
+async function arrJson<T>(port: number, pathName: string, apiKey: string): Promise<T | undefined> {
+  const response = await arrFetch(port, pathName, apiKey);
+
+  if (!response) {
+    return undefined;
+  }
+
+  try {
     return (await response.json()) as T;
   } catch {
     return undefined;
+  }
+}
+
+async function arrJsonRequest<T>(
+  port: number,
+  pathName: string,
+  apiKey: string,
+  options: RequestInit = {}
+): Promise<T | undefined> {
+  const response = await arrFetch(port, pathName, apiKey, options, 10000);
+
+  if (!response) {
+    return undefined;
+  }
+
+  const text = await response.text().catch(() => "");
+
+  if (!text) {
+    return undefined;
+  }
+
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+async function defaultArrQualityProfile(
+  port: number,
+  apiKey: string
+): Promise<{ id: number; name: string } | undefined> {
+  const profiles = await arrJson<ArrQualityProfile[]>(port, "/api/v3/qualityprofile", apiKey);
+  const profile =
+    profiles?.find(
+      (item) =>
+        typeof item.id === "number" &&
+        typeof item.name === "string" &&
+        item.name.toLowerCase() === "any"
+    ) ?? profiles?.find((item) => typeof item.id === "number");
+
+  if (!profile || typeof profile.id !== "number") {
+    return undefined;
+  }
+
+  return {
+    id: profile.id,
+    name: profile.name ?? "Default"
+  };
+}
+
+async function repairRadarrMissingMovieProfiles(secrets: SecretsFile): Promise<RadarrRepairResult> {
+  const apiKey = secrets.services.radarr?.apiKey;
+
+  if (!apiKey) {
+    return { repairedProfiles: 0, searchedMovies: 0 };
+  }
+
+  const defaultProfile = await defaultArrQualityProfile(7878, apiKey);
+  const movies = await arrJson<RadarrMovie[]>(7878, "/api/v3/movie", apiKey);
+
+  if (!defaultProfile || !movies) {
+    return { repairedProfiles: 0, searchedMovies: 0 };
+  }
+
+  const missingMovieIds: number[] = [];
+  let repairedProfiles = 0;
+
+  for (const movie of movies) {
+    if (movie.monitored === false || movie.movieFile || typeof movie.id !== "number") {
+      continue;
+    }
+
+    missingMovieIds.push(movie.id);
+
+    if (movie.qualityProfileId !== defaultProfile.id) {
+      const updated = await arrJsonRequest<unknown>(7878, `/api/v3/movie/${movie.id}`, apiKey, {
+        method: "PUT",
+        body: JSON.stringify({
+          ...movie,
+          qualityProfileId: defaultProfile.id,
+          monitored: true
+        })
+      });
+
+      if (updated !== undefined) {
+        repairedProfiles += 1;
+      }
+    }
+  }
+
+  if (missingMovieIds.length === 0) {
+    return { repairedProfiles, searchedMovies: 0 };
+  }
+
+  const command = await arrJsonRequest<unknown>(7878, "/api/v3/command", apiKey, {
+    method: "POST",
+    body: JSON.stringify({
+      name: "MoviesSearch",
+      movieIds: missingMovieIds
+    })
+  });
+
+  return {
+    repairedProfiles,
+    searchedMovies: command === undefined ? 0 : missingMovieIds.length
+  };
+}
+
+function jellyfinAuthHeader(token?: string): string {
+  const parts = [
+    'MediaBrowser Client="ArrStack"',
+    'Device="ArrStack"',
+    'DeviceId="arrstack-local"',
+    'Version="0.1.0"'
+  ];
+
+  if (token) {
+    parts.push(`Token="${token}"`);
+  }
+
+  return parts.join(", ");
+}
+
+async function refreshJellyfinFromSecrets(): Promise<void> {
+  const secrets = await requireSecrets();
+  const username = secrets.services.jellyfin?.username ?? secrets.admin.username;
+  const password = secrets.services.jellyfin?.password ?? secrets.admin.password;
+  const auth = await fetch("http://127.0.0.1:8096/Users/AuthenticateByName", {
+    method: "POST",
+    headers: {
+      Authorization: jellyfinAuthHeader(),
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      Username: username,
+      Pw: password
+    }),
+    signal: AbortSignal.timeout(10000)
+  });
+
+  if (!auth.ok) {
+    throw new Error(`Jellyfin authentication returned ${auth.status}.`);
+  }
+
+  const payload = (await auth.json()) as { AccessToken?: string };
+
+  if (!payload.AccessToken) {
+    throw new Error("Jellyfin authentication did not return an access token.");
+  }
+
+  const refresh = await fetch("http://127.0.0.1:8096/Library/Refresh", {
+    method: "POST",
+    headers: {
+      Authorization: jellyfinAuthHeader(payload.AccessToken)
+    },
+    signal: AbortSignal.timeout(10000)
+  });
+
+  if (!refresh.ok && refresh.status !== 204) {
+    throw new Error(`Jellyfin library refresh returned ${refresh.status}.`);
   }
 }
 
@@ -579,6 +781,40 @@ app.get("/api/torznab/internetarchive", async (request, response, next) => {
   }
 });
 
+app.post("/api/hooks/media-import", async (request, response, next) => {
+  try {
+    const secrets = await requireSecrets();
+    const provided = String(request.header("X-ArrStack-Token") ?? "") || textQuery(request.query.token);
+
+    if (!secrets.webhookToken || provided !== secrets.webhookToken) {
+      response.status(403).json({ error: "Invalid hook token." });
+      return;
+    }
+
+    const source = textQuery(request.query.source).toLowerCase() || "arr";
+    const radarrRepair = source === "radarr" ? await repairRadarrMissingMovieProfiles(secrets) : undefined;
+    let refreshed = false;
+    let refreshError: string | undefined;
+
+    try {
+      await refreshJellyfinFromSecrets();
+      refreshed = true;
+    } catch (error) {
+      refreshError = error instanceof Error ? error.message : "Jellyfin refresh failed.";
+    }
+
+    response.json({
+      ok: true,
+      source,
+      refreshed: refreshed ? "jellyfin" : "pending",
+      ...(refreshError ? { refreshError } : {}),
+      ...(radarrRepair ? { radarr: radarrRepair } : {})
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get("/api/media/overview", async (_request, response, next) => {
   try {
     const bootstrap = await getBootstrapState();
@@ -673,6 +909,6 @@ app.use(
   }
 );
 
-app.listen(port, () => {
-  console.log(`ArrStack API listening on http://127.0.0.1:${port}`);
+app.listen(port, "0.0.0.0", () => {
+  console.log(`ArrStack API listening on http://0.0.0.0:${port}`);
 });

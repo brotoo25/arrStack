@@ -78,7 +78,9 @@ The dashboard stack actions run Docker Compose against project `arrstack`. Stack
 - Configure Radarr/Sonarr Emby/Jellyfin notifications so imports refresh Jellyfin with path mappings:
   - Radarr `/movies` to Jellyfin `/media/Movies`.
   - Sonarr `/tv` to Jellyfin `/media/TV`.
+- Configure the ArrStack import webhook in Radarr/Sonarr. Radarr should call it when movies are added and when imports complete so ArrStack can repair missing movie profiles, re-search new requests, and refresh Jellyfin.
 - Initialize Jellyseerr with Jellyfin, Radarr, and Sonarr settings.
+- Configure Jellyseerr's Jellyfin internal URL as `jellyfin:8096` and external browser URL as `http://127.0.0.1:8096`, so "Play on Jellyfin" opens the reachable Jellyfin web app instead of Jellyseerr's host.
 - Search existing missing requests after provisioning.
 
 Provisioning must be idempotent. Rerunning it should repair missing settings without destroying user data or generated credentials.
@@ -111,6 +113,8 @@ Important host paths:
 - `.arrstack/config`
 
 Keep path mappings consistent across qBittorrent, Radarr, Sonarr, Jellyfin, Jellyseerr, and Bazarr.
+
+Radarr and Sonarr must be able to reach the ArrStack API from inside their containers through `host.docker.internal`; keep the Compose `extra_hosts` entries in place when changing the stack.
 
 ## Frontend Conventions
 
@@ -154,4 +158,3 @@ Use the in-app browser to verify frontend changes when the dev server is running
 - FlareSolverr is wired for indexers through matching Prowlarr tags.
 - Radarr can import disc images such as `.iso`; Jellyfin can index them, but playback may be less reliable than normal `.mkv` or `.mp4` releases.
 - Do not delete `.arrstack/` or `data/` as part of normal development.
-

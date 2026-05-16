@@ -15,6 +15,8 @@ import {
 import { requireSecrets, type SecretsFile } from "./secrets.js";
 
 const execFileAsync = promisify(execFile);
+const jellyfinInternalHost = "jellyfin";
+const jellyfinExternalUrl = "http://127.0.0.1:8096";
 
 type ProvisionStatus = "idle" | "running" | "ready" | "failed";
 type ProvisionStepStatus = "pending" | "running" | "configured" | "skipped" | "failed";
@@ -86,6 +88,16 @@ interface JellyseerrArrSetting {
   name?: string;
   hostname?: string;
   isDefault?: boolean;
+}
+
+interface JellyseerrJellyfinSetting {
+  ip?: string;
+  port?: number;
+  useSsl?: boolean;
+  urlBase?: string;
+  externalHostname?: string;
+  jellyfinForgotPasswordUrl?: string;
+  apiKey?: string;
 }
 
 interface BazarrLanguage {
@@ -579,7 +591,20 @@ async function request(
   options: RequestInit = {},
   allowedStatuses: number[] = []
 ): Promise<Response> {
-  const response = await fetch(url, options);
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
+      ...options,
+      signal: options.signal ?? AbortSignal.timeout(10000)
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new Error(`${url} timed out.`);
+    }
+
+    throw error;
+  }
 
   if (allowedStatuses.includes(response.status) || (response.status >= 200 && response.status < 300)) {
     return response;
@@ -856,7 +881,14 @@ async function ensureRootFolder(
 
 async function defaultQualityProfile(port: number, apiKey: string): Promise<{ id: number; name: string }> {
   const profiles = asArray(await arrGet<unknown>(port, "/api/v3/qualityprofile", apiKey));
-  const profile = profiles.find((item) => isRecord(item) && typeof item.id === "number");
+  const profile =
+    profiles.find(
+      (item) =>
+        isRecord(item) &&
+        typeof item.id === "number" &&
+        typeof item.name === "string" &&
+        item.name.toLowerCase() === "any"
+    ) ?? profiles.find((item) => isRecord(item) && typeof item.id === "number");
 
   if (!isRecord(profile) || typeof profile.id !== "number") {
     throw new Error("No quality profile is available.");
@@ -866,6 +898,35 @@ async function defaultQualityProfile(port: number, apiKey: string): Promise<{ id
     id: profile.id,
     name: typeof profile.name === "string" ? profile.name : "Default"
   };
+}
+
+async function normalizeMissingRadarrMovieProfiles(apiKey: string): Promise<number[]> {
+  const defaultProfile = await defaultQualityProfile(7878, apiKey);
+  const movies = asArray(await arrGet<unknown>(7878, "/api/v3/movie", apiKey));
+  const missingMovieIds: number[] = [];
+
+  for (const movie of movies) {
+    if (
+      !isRecord(movie) ||
+      movie.monitored === false ||
+      movie.movieFile ||
+      typeof movie.id !== "number"
+    ) {
+      continue;
+    }
+
+    missingMovieIds.push(movie.id);
+
+    if (movie.qualityProfileId !== defaultProfile.id) {
+      await arrPut(7878, `/api/v3/movie/${movie.id}`, apiKey, {
+        ...movie,
+        qualityProfileId: defaultProfile.id,
+        monitored: true
+      });
+    }
+  }
+
+  return missingMovieIds;
 }
 
 async function ensureArrHostAuthentication(serviceId: ArrServiceId, secrets: SecretsFile): Promise<void> {
@@ -1031,9 +1092,70 @@ async function ensureJellyfinNotification(
   await arrPost(port, "/api/v3/notification", apiKey, payload);
 }
 
+async function ensureArrStackJellyfinRefreshWebhook(service: "sonarr" | "radarr", secrets: SecretsFile): Promise<void> {
+  const port = service === "sonarr" ? 8989 : 7878;
+  const apiKey = secrets.services[service]?.apiKey;
+
+  if (!apiKey) {
+    return;
+  }
+
+  const schemas = asArray(await arrGet<unknown>(port, "/api/v3/notification/schema", apiKey));
+  const schema = schemas.find(
+    (item) => isRecord(item) && typeof item.implementation === "string" && item.implementation === "Webhook"
+  );
+
+  if (!isRecord(schema)) {
+    return;
+  }
+
+  const apiPort = Number(process.env.ARRSTACK_API_PORT ?? 4174);
+  const webhookUrl = `http://host.docker.internal:${apiPort}/api/hooks/media-import?source=${service}`;
+  const existingNotifications = asArray(await arrGet<unknown>(port, "/api/v3/notification", apiKey));
+  const existing = existingNotifications.find(
+    (item) => isRecord(item) && item.name === "ArrStack Jellyfin Refresh"
+  );
+  const existingId = isRecord(existing) && typeof existing.id === "number" ? existing.id : undefined;
+  const payload = withFields(schema as ArrResource, {
+    url: webhookUrl,
+    method: 1,
+    username: "",
+    password: "",
+    headers: [
+      {
+        key: "X-ArrStack-Token",
+        value: secrets.webhookToken
+      }
+    ]
+  });
+
+  payload.name = "ArrStack Jellyfin Refresh";
+  payload.enable = true;
+  payload.tags = [];
+  payload.onGrab = false;
+  payload.onDownload = true;
+  payload.onUpgrade = true;
+  payload.onRename = true;
+  payload.onMovieAdded = service === "radarr";
+
+  if (service === "sonarr") {
+    payload.onImportComplete = true;
+  }
+
+  if (existingId !== undefined) {
+    payload.id = existingId;
+    await arrPut(port, `/api/v3/notification/${existingId}`, apiKey, payload);
+    return;
+  }
+
+  await arrPost(port, "/api/v3/notification", apiKey, payload);
+}
+
 async function configureJellyfinNotifications(secrets: SecretsFile, jellyfinApiKey: string): Promise<void> {
   await ensureJellyfinNotification("radarr", secrets, jellyfinApiKey);
   await ensureJellyfinNotification("sonarr", secrets, jellyfinApiKey);
+  await ensureArrStackJellyfinRefreshWebhook("radarr", secrets);
+  await ensureArrStackJellyfinRefreshWebhook("sonarr", secrets);
 }
 
 async function ensureProwlarrApplication(
@@ -1332,16 +1454,7 @@ async function searchExistingRequests(secrets: SecretsFile): Promise<void> {
 
   if (radarrApiKey) {
     try {
-      const movies = asArray(await arrGet<unknown>(7878, "/api/v3/movie", radarrApiKey));
-      const missingMovieIds = movies
-        .filter(
-          (movie) =>
-            isRecord(movie) &&
-            movie.monitored !== false &&
-            !movie.movieFile &&
-            typeof movie.id === "number"
-        )
-        .map((movie) => (movie as { id: number }).id);
+      const missingMovieIds = await normalizeMissingRadarrMovieProfiles(radarrApiKey);
 
       if (missingMovieIds.length > 0) {
         await arrPost(7878, "/api/v3/command", radarrApiKey, {
@@ -1506,6 +1619,8 @@ async function configureJellyfin(secrets: SecretsFile): Promise<string> {
         PreferredMetadataLanguage: "en"
       })
     });
+    // Jellyfin 10.11 initializes the editable startup user from this GET.
+    await request("http://127.0.0.1:8096/Startup/User");
     await request("http://127.0.0.1:8096/Startup/User", {
       method: "POST",
       headers: {
@@ -1582,7 +1697,7 @@ async function jellyseerrJellyfinLogin(
   };
 
   if (includeServer) {
-    body.hostname = "jellyfin";
+    body.hostname = jellyfinInternalHost;
     body.port = 8096;
     body.useSsl = false;
     body.urlBase = "";
@@ -1645,7 +1760,30 @@ async function upsertJellyseerrArrSetting(
   });
 }
 
-async function configureJellyseerr(secrets: SecretsFile): Promise<void> {
+async function configureJellyseerrJellyfinSettings(cookie: string, jellyfinApiKey: string): Promise<void> {
+  const current = await jellyseerrRequest<JellyseerrJellyfinSetting>(
+    "/api/v1/settings/jellyfin",
+    cookie,
+    {
+      method: "GET"
+    }
+  );
+
+  await jellyseerrRequest("/api/v1/settings/jellyfin", cookie, {
+    method: "POST",
+    body: JSON.stringify({
+      ip: jellyfinInternalHost,
+      port: 8096,
+      useSsl: false,
+      urlBase: "",
+      externalHostname: jellyfinExternalUrl,
+      jellyfinForgotPasswordUrl: current.jellyfinForgotPasswordUrl ?? "",
+      apiKey: current.apiKey ?? jellyfinApiKey
+    })
+  });
+}
+
+async function configureJellyseerr(secrets: SecretsFile, jellyfinApiKey: string): Promise<void> {
   const username = secrets.services.jellyfin?.username ?? secrets.admin.username;
   const password = secrets.services.jellyfin?.password ?? secrets.admin.password;
   let response = await jellyseerrJellyfinLogin(username, password, false);
@@ -1677,6 +1815,8 @@ async function configureJellyseerr(secrets: SecretsFile): Promise<void> {
 
   const radarrDefaults = await defaultArrProfileForJellyseerr("radarr", secrets);
   const sonarrDefaults = await defaultArrProfileForJellyseerr("sonarr", secrets);
+
+  await configureJellyseerrJellyfinSettings(cookie, jellyfinApiKey);
 
   await upsertJellyseerrArrSetting("radarr", cookie, {
     name: "Radarr",
@@ -1804,7 +1944,7 @@ async function runProvisioning(): Promise<ProvisioningState> {
     );
 
     await updateStep(state, "jellyseerr", "running");
-    await configureJellyseerr(secrets);
+    await configureJellyseerr(secrets, jellyfinApiKey);
     await searchExistingRequests(secrets);
     await updateStep(
       state,

@@ -24,6 +24,7 @@ export interface SecretsFile {
   version: 1;
   generatedAt: string;
   stackId: string;
+  webhookToken: string;
   admin: {
     username: string;
     password: string;
@@ -130,6 +131,7 @@ function buildSecrets(): SecretsFile {
     version: 1,
     generatedAt: new Date().toISOString(),
     stackId: `arr-${token(6)}`,
+    webhookToken: token(32),
     admin: {
       username: "admin",
       password: token(20)
@@ -141,6 +143,12 @@ function buildSecrets(): SecretsFile {
 function withRequiredServiceSecrets(secrets: SecretsFile): { secrets: SecretsFile; changed: boolean } {
   let changed = false;
   const services = { ...secrets.services };
+  let webhookToken = secrets.webhookToken;
+
+  if (!webhookToken) {
+    webhookToken = token(32);
+    changed = true;
+  }
 
   for (const service of SERVICE_CATALOG) {
     const current = services[service.id] ?? {
@@ -204,6 +212,7 @@ function withRequiredServiceSecrets(secrets: SecretsFile): { secrets: SecretsFil
   return {
     secrets: {
       ...secrets,
+      webhookToken,
       services
     },
     changed

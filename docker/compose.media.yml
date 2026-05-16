@@ -76,6 +76,8 @@ services:
       <<: *linuxserver-env
     ports:
       - "${SONARR_PORT:-8989}:8989"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - "${CONFIG_ROOT}/sonarr:/config"
       - "${MEDIA_ROOT}/TV:/tv"
@@ -89,6 +91,8 @@ services:
       <<: *linuxserver-env
     ports:
       - "${RADARR_PORT:-7878}:7878"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - "${CONFIG_ROOT}/radarr:/config"
       - "${MEDIA_ROOT}/Movies:/movies"
