@@ -1,6 +1,8 @@
 import cors from "cors";
 import express from "express";
 import path from "node:path";
+import { Readable } from "node:stream";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { z } from "zod";
 import { SERVICE_CATALOG } from "../src/lib/catalog.js";
 import { ensureBootstrapState, getAccessState, getBootstrapState, getSecrets, requireSecrets } from "./secrets.js";
@@ -94,6 +96,25 @@ interface BazarrSettings {
     serie_default_enabled?: boolean;
     serie_default_profile?: string | number;
   };
+}
+
+interface JellyfinAuthResponse {
+  AccessToken?: string;
+  ServerId?: string;
+  User?: JellyfinUser;
+}
+
+interface JellyfinSystemInfo {
+  Id?: string;
+  LocalAddress?: string;
+  ServerName?: string;
+}
+
+interface JellyfinUser {
+  Id?: string;
+  Name?: string;
+  ServerId?: string;
+  PrimaryImageTag?: string;
 }
 
 function textQuery(value: unknown): string {
@@ -412,7 +433,7 @@ function jellyfinAuthHeader(token?: string): string {
   return parts.join(", ");
 }
 
-async function refreshJellyfinFromSecrets(): Promise<void> {
+async function authenticateJellyfinFromSecrets(): Promise<JellyfinAuthResponse> {
   const secrets = await requireSecrets();
   const username = secrets.services.jellyfin?.username ?? secrets.admin.username;
   const password = secrets.services.jellyfin?.password ?? secrets.admin.password;
@@ -433,7 +454,26 @@ async function refreshJellyfinFromSecrets(): Promise<void> {
     throw new Error(`Jellyfin authentication returned ${auth.status}.`);
   }
 
-  const payload = (await auth.json()) as { AccessToken?: string };
+  return (await auth.json()) as JellyfinAuthResponse;
+}
+
+async function getJellyfinSystemInfo(accessToken: string): Promise<JellyfinSystemInfo> {
+  const info = await fetch("http://127.0.0.1:8096/System/Info", {
+    headers: {
+      Authorization: jellyfinAuthHeader(accessToken)
+    },
+    signal: AbortSignal.timeout(10000)
+  });
+
+  if (!info.ok) {
+    throw new Error(`Jellyfin system info returned ${info.status}.`);
+  }
+
+  return (await info.json()) as JellyfinSystemInfo;
+}
+
+async function refreshJellyfinFromSecrets(): Promise<void> {
+  const payload = await authenticateJellyfinFromSecrets();
 
   if (!payload.AccessToken) {
     throw new Error("Jellyfin authentication did not return an access token.");
@@ -450,6 +490,232 @@ async function refreshJellyfinFromSecrets(): Promise<void> {
   if (!refresh.ok && refresh.status !== 204) {
     throw new Error(`Jellyfin library refresh returned ${refresh.status}.`);
   }
+}
+
+const jellyfinProxyPrefixes = [
+  "/albums",
+  "/artists",
+  "/audio",
+  "/auth",
+  "/branding",
+  "/channels",
+  "/collections",
+  "/devices",
+  "/displaypreferences",
+  "/emby",
+  "/environment",
+  "/genres",
+  "/imagebyname",
+  "/items",
+  "/library",
+  "/livetv",
+  "/movies",
+  "/musicgenres",
+  "/packages",
+  "/persons",
+  "/playlists",
+  "/plugins",
+  "/repositories",
+  "/scheduledtasks",
+  "/search",
+  "/sessions",
+  "/shows",
+  "/socket",
+  "/studios",
+  "/subtitle",
+  "/syncplay",
+  "/system",
+  "/trailers",
+  "/tvshows",
+  "/users",
+  "/userviews",
+  "/videos",
+  "/web",
+  "/years"
+];
+
+const proxyRequestHeaderBlocklist = new Set([
+  "accept-encoding",
+  "connection",
+  "content-length",
+  "host",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade"
+]);
+
+const proxyResponseHeaderBlocklist = new Set([
+  "connection",
+  "content-encoding",
+  "content-length",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade"
+]);
+
+function isJellyfinProxyPath(pathName: string): boolean {
+  const lowerPath = pathName.toLowerCase();
+
+  return jellyfinProxyPrefixes.some((prefix) => lowerPath === prefix || lowerPath.startsWith(`${prefix}/`));
+}
+
+function requestOrigin(request: express.Request): string {
+  const host = request.get("host") ?? `127.0.0.1:${port}`;
+  const protocol = request.protocol || "http";
+
+  return `${protocol}://${host}`;
+}
+
+function proxyRequestHeaders(request: express.Request): Headers {
+  const headers = new Headers();
+
+  for (const [name, value] of Object.entries(request.headers)) {
+    const lowerName = name.toLowerCase();
+
+    if (value === undefined || proxyRequestHeaderBlocklist.has(lowerName)) {
+      continue;
+    }
+
+    headers.set(name, Array.isArray(value) ? value.join(", ") : value);
+  }
+
+  headers.set("X-Forwarded-Host", request.get("host") ?? `127.0.0.1:${port}`);
+  headers.set("X-Forwarded-Proto", request.protocol || "http");
+
+  return headers;
+}
+
+function rewriteJellyfinLocation(value: string, request: express.Request): string {
+  const origin = requestOrigin(request);
+
+  return value.replaceAll("http://127.0.0.1:8096", origin).replaceAll("http://localhost:8096", origin);
+}
+
+async function proxyJellyfinRequest(
+  request: express.Request,
+  response: express.Response,
+  next: express.NextFunction
+): Promise<void> {
+  try {
+    const target = new URL(request.originalUrl, "http://127.0.0.1:8096");
+    const init: RequestInit & { duplex?: "half" } = {
+      headers: proxyRequestHeaders(request),
+      method: request.method,
+      redirect: "manual"
+    };
+
+    if (!["GET", "HEAD"].includes(request.method.toUpperCase())) {
+      init.body = request as unknown as BodyInit;
+      init.duplex = "half";
+    }
+
+    const proxyResponse = await fetch(target, init);
+
+    response.status(proxyResponse.status);
+    proxyResponse.headers.forEach((value, name) => {
+      const lowerName = name.toLowerCase();
+
+      if (proxyResponseHeaderBlocklist.has(lowerName)) {
+        return;
+      }
+
+      response.setHeader(name, lowerName === "location" ? rewriteJellyfinLocation(value, request) : value);
+    });
+
+    if (!proxyResponse.body) {
+      response.end();
+      return;
+    }
+
+    Readable.fromWeb(proxyResponse.body as unknown as NodeReadableStream<Uint8Array>).pipe(response);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      response.status(502).type("text/plain").send("Jellyfin is not reachable.");
+      return;
+    }
+
+    next(error);
+  }
+}
+
+function jellyfinHandoffHtml(): string {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Opening Jellyfin</title>
+    <style>
+      :root { color-scheme: dark; background: #070908; color: #f4f0e8; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      body { min-height: 100vh; display: grid; place-items: center; margin: 0; }
+      main { display: grid; gap: 12px; justify-items: center; }
+      .spinner { width: 30px; height: 30px; border: 3px solid #2d3432; border-top-color: #37e2d0; border-radius: 50%; animation: spin 0.8s linear infinite; }
+      .error { color: #f09a8d; max-width: 34rem; text-align: center; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="spinner" aria-hidden="true"></div>
+      <strong>Opening Jellyfin</strong>
+      <p id="status">Signing in with the generated ArrStack login.</p>
+    </main>
+    <script>
+      (async () => {
+        const response = await fetch("/api/jellyfin/session", {
+          cache: "no-store",
+          credentials: "same-origin"
+        });
+
+        if (!response.ok) {
+          throw new Error("Jellyfin session returned " + response.status + ".");
+        }
+
+        const session = await response.json();
+        const origin = window.location.origin;
+        const now = Date.now();
+        const server = {
+          AccessToken: session.accessToken,
+          DateLastAccessed: now,
+          Id: session.serverId,
+          LastConnectionMode: 2,
+          LocalAddress: origin,
+          ManualAddress: origin,
+          Name: session.serverName || "ArrStack Jellyfin",
+          RemoteAddress: origin,
+          UserId: session.userId
+        };
+        const stored = JSON.parse(localStorage.getItem("jellyfin_credentials") || "{}");
+        const servers = Array.isArray(stored.Servers) ? stored.Servers.filter((item) => item && item.Id !== session.serverId) : [];
+
+        localStorage.setItem("jellyfin_credentials", JSON.stringify({
+          ...stored,
+          Servers: [server, ...servers]
+        }));
+
+        if (session.user) {
+          localStorage.setItem("user-" + session.userId + "-" + session.serverId, JSON.stringify(session.user));
+        }
+
+        window.location.replace("/web/index.html" + window.location.search + window.location.hash);
+      })().catch((error) => {
+        const status = document.getElementById("status");
+
+        if (status) {
+          status.className = "error";
+          status.textContent = error instanceof Error ? error.message : "Jellyfin could not be opened.";
+        }
+      });
+    </script>
+  </body>
+</html>`;
 }
 
 async function bazarrJson<T>(pathName: string, apiKey: string): Promise<T | undefined> {
@@ -637,12 +903,58 @@ app.use(
     }
   })
 );
+
+app.get(/^\/jellyfin-handoff(?:\/.*)?$/, (_request, response) => {
+  response.type("html").send(jellyfinHandoffHtml());
+});
+
+app.use((request, response, next) => {
+  if (!isJellyfinProxyPath(request.path)) {
+    next();
+    return;
+  }
+
+  void proxyJellyfinRequest(request, response, next);
+});
+
 app.use(express.json({ limit: "64kb" }));
 
 app.get("/api/catalog", (_request, response) => {
   response.json({
     services: SERVICE_CATALOG
   });
+});
+
+app.get("/api/jellyfin/session", async (_request, response, next) => {
+  try {
+    const auth = await authenticateJellyfinFromSecrets();
+
+    if (!auth.AccessToken || !auth.User?.Id) {
+      throw new Error("Jellyfin authentication did not return a browser session.");
+    }
+
+    const system = await getJellyfinSystemInfo(auth.AccessToken);
+    const serverId = auth.ServerId ?? auth.User.ServerId ?? system.Id;
+
+    if (!serverId) {
+      throw new Error("Jellyfin did not return a server id.");
+    }
+
+    response.setHeader("Cache-Control", "no-store");
+    response.json({
+      accessToken: auth.AccessToken,
+      serverId,
+      serverName: system.ServerName ?? "ArrStack Jellyfin",
+      user: {
+        ...auth.User,
+        ServerId: auth.User.ServerId ?? serverId
+      },
+      userId: auth.User.Id,
+      username: auth.User.Name
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.get("/api/bootstrap", async (_request, response, next) => {

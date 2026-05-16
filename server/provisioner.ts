@@ -16,7 +16,8 @@ import { requireSecrets, type SecretsFile } from "./secrets.js";
 
 const execFileAsync = promisify(execFile);
 const jellyfinInternalHost = "jellyfin";
-const jellyfinExternalUrl = "http://127.0.0.1:8096";
+const arrstackBrowserUrl = `http://127.0.0.1:${Number(process.env.ARRSTACK_API_PORT ?? 4174)}`;
+const jellyfinExternalUrl = `${arrstackBrowserUrl}/jellyfin-handoff`;
 
 type ProvisionStatus = "idle" | "running" | "ready" | "failed";
 type ProvisionStepStatus = "pending" | "running" | "configured" | "skipped" | "failed";
@@ -74,6 +75,12 @@ interface JellyfinAuth {
 interface JellyfinKey {
   AppName?: string;
   AccessToken?: string;
+  DateCreated?: string;
+}
+
+interface JellyfinApiKeys {
+  arrstack: string;
+  jellyseerr: string;
 }
 
 interface JellyfinLibrary {
@@ -1508,22 +1515,45 @@ async function authenticateJellyfin(secrets: SecretsFile): Promise<JellyfinAuth>
   });
 }
 
-async function createJellyfinApiKey(token: string): Promise<string> {
-  await request("http://127.0.0.1:8096/Auth/Keys?app=ArrStack", {
-    method: "POST",
-    headers: {
-      Authorization: jellyfinAuthHeader(token)
-    }
-  }, [204]);
+function newestJellyfinKey(keys: JellyfinKey[], appName: string): JellyfinKey | undefined {
+  return keys
+    .filter((item) => item.AppName === appName && item.AccessToken)
+    .sort((left, right) => {
+      const leftCreated = Date.parse(left.DateCreated ?? "");
+      const rightCreated = Date.parse(right.DateCreated ?? "");
+
+      return (Number.isNaN(rightCreated) ? 0 : rightCreated) - (Number.isNaN(leftCreated) ? 0 : leftCreated);
+    })[0];
+}
+
+async function listJellyfinApiKeys(token: string): Promise<JellyfinKey[]> {
   const keys = await jsonRequest<{ Items?: JellyfinKey[] }>("http://127.0.0.1:8096/Auth/Keys", {
     headers: {
       Authorization: jellyfinAuthHeader(token)
     }
   });
-  const key = keys.Items?.find((item) => item.AppName === "ArrStack" || item.AppName === "Jellyseerr");
+
+  return keys.Items ?? [];
+}
+
+async function ensureJellyfinApiKey(token: string, appName: "ArrStack" | "Jellyseerr"): Promise<string> {
+  const existing = newestJellyfinKey(await listJellyfinApiKeys(token), appName);
+
+  if (existing?.AccessToken) {
+    return existing.AccessToken;
+  }
+
+  await request(`http://127.0.0.1:8096/Auth/Keys?app=${encodeURIComponent(appName)}`, {
+    method: "POST",
+    headers: {
+      Authorization: jellyfinAuthHeader(token)
+    }
+  }, [204]);
+
+  const key = newestJellyfinKey(await listJellyfinApiKeys(token), appName);
 
   if (!key?.AccessToken) {
-    throw new Error("Jellyfin did not return an API key.");
+    throw new Error(`Jellyfin did not return an API key for ${appName}.`);
   }
 
   return key.AccessToken;
@@ -1599,7 +1629,7 @@ async function refreshJellyfinLibrary(token: string): Promise<void> {
   );
 }
 
-async function configureJellyfin(secrets: SecretsFile): Promise<string> {
+async function configureJellyfin(secrets: SecretsFile): Promise<JellyfinApiKeys> {
   const publicInfo = await jsonRequest<{ StartupWizardCompleted?: boolean }>(
     "http://127.0.0.1:8096/System/Info/Public"
   );
@@ -1654,7 +1684,10 @@ async function configureJellyfin(secrets: SecretsFile): Promise<string> {
   await ensureJellyfinLibrary(auth.AccessToken, "TV", "tvshows", "/media/TV");
   await refreshJellyfinLibrary(auth.AccessToken);
 
-  return createJellyfinApiKey(auth.AccessToken);
+  return {
+    arrstack: await ensureJellyfinApiKey(auth.AccessToken, "ArrStack"),
+    jellyseerr: await ensureJellyfinApiKey(auth.AccessToken, "Jellyseerr")
+  };
 }
 
 function cookieFrom(response: Response): string {
@@ -1778,7 +1811,7 @@ async function configureJellyseerrJellyfinSettings(cookie: string, jellyfinApiKe
       urlBase: "",
       externalHostname: jellyfinExternalUrl,
       jellyfinForgotPasswordUrl: current.jellyfinForgotPasswordUrl ?? "",
-      apiKey: current.apiKey ?? jellyfinApiKey
+      apiKey: jellyfinApiKey
     })
   });
 }
@@ -1934,8 +1967,8 @@ async function runProvisioning(): Promise<ProvisioningState> {
     );
 
     await updateStep(state, "jellyfin", "running");
-    const jellyfinApiKey = await configureJellyfin(secrets);
-    await configureJellyfinNotifications(secrets, jellyfinApiKey);
+    const jellyfinApiKeys = await configureJellyfin(secrets);
+    await configureJellyfinNotifications(secrets, jellyfinApiKeys.arrstack);
     await updateStep(
       state,
       "jellyfin",
@@ -1944,7 +1977,7 @@ async function runProvisioning(): Promise<ProvisioningState> {
     );
 
     await updateStep(state, "jellyseerr", "running");
-    await configureJellyseerr(secrets, jellyfinApiKey);
+    await configureJellyseerr(secrets, jellyfinApiKeys.jellyseerr);
     await searchExistingRequests(secrets);
     await updateStep(
       state,
