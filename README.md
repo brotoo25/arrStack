@@ -134,3 +134,7 @@ Before opening a pull request, run:
 npm run build
 npm run compose:config -- --quiet
 ```
+
+## License
+
+ArrStack is licensed under the Apache License 2.0. See [LICENSE](LICENSE).
